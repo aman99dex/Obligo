@@ -39,7 +39,25 @@ KNOWN_LIMITATIONS: list[Limitation] = [
             "same glob that correctly catches Terraform's own internal subpackages "
             "also catches sibling packages published from the same repo under a "
             "different license (e.g. `hashicorp/consul/api`, which is actually "
-            "MPL-2.0). Deliberate over-flag-for-review tradeoff, not an oversight."
+            "MPL-2.0). Deliberate over-flag-for-review tradeoff, not an oversight. "
+            "Confirmed in real-world testing: grafana/grafana, prometheus, influxdb, "
+            "and traefik all import hashicorp/consul/api for service discovery and "
+            "get incorrectly swept into a BSL-1.1 finding as a result."
+        ),
+    ),
+    Limitation(
+        id="multi-license-and-vs-or",
+        summary="Multi-license package declarations are treated as OR, not AND",
+        detail=(
+            "Some packages declare multiple licenses covering *different files* "
+            "within the same package (a Debian packaging convention — e.g. "
+            "`libwmf`'s copyright file lists AGPL-3, GD, ISC, and LGPL-2 as covering "
+            "different components). LicenseGuard joins these with 'OR' semantics "
+            "(pick any one), which is imprecise for what's actually an 'AND' "
+            "aggregate. In practice this errs toward flagging real restrictive "
+            "components (as with libwmf's genuine AGPL-3.0 file) rather than hiding "
+            "them, but the OR framing in the finding message doesn't capture the "
+            "nuance that only some files carry that license."
         ),
     ),
     Limitation(

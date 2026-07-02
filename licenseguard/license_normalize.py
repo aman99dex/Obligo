@@ -19,8 +19,10 @@ _ALIASES = {
     "bsd": "BSD-3-Clause",
     "bsd-3-clause": "BSD-3-Clause",
     "bsd 3-clause": "BSD-3-Clause",
+    "3-clause bsd license": "BSD-3-Clause",
     "new bsd license": "BSD-3-Clause",
     "bsd license": "BSD-3-Clause",
+    "mit-cmu": "MIT-CMU",
     "bsd-2-clause": "BSD-2-Clause",
     "bsd 2-clause": "BSD-2-Clause",
     "simplified bsd license": "BSD-2-Clause",
@@ -42,6 +44,10 @@ _ALIASES = {
     "gpl v2": "GPL-2.0",
     "gnu general public license v2.0": "GPL-2.0",
     "gnu general public license v2 (gplv2)": "GPL-2.0",
+    # Older-style PyPI classifier text with no version — GPL-2.0 is the
+    # conservative/historical default for this exact unversioned classifier
+    # string (e.g. mysql-connector-python).
+    "gnu general public license (gpl)": "GPL-2.0",
     "gpl-3.0": "GPL-3.0",
     "gpl-3.0-only": "GPL-3.0",
     "gpl-3.0-or-later": "GPL-3.0",
@@ -127,6 +133,17 @@ def normalize(raw: str | None) -> str:
             resolved = [normalize(p) for p in parts]
             if all(r != _UNKNOWN for r in resolved):
                 return " OR ".join(resolved)
-            return _UNKNOWN
+            break
+
+    # Free-text dual/commercial license descriptions (e.g. PyMuPDF's "Dual
+    # Licensed - GNU AFFERO GPL 3.0 or Artifex Commercial License") don't
+    # match a clean alias or split cleanly on " or " into two resolvable
+    # halves, since the commercial half never normalizes. Missing the AGPL
+    # signal here — a real, currently-shipping license string — would be a
+    # false negative: the open option is what applies unless someone has
+    # actually purchased the commercial alternative, which context.yaml has
+    # no way to express per-package. Prefer flagging over silently missing it.
+    if "affero" in cleaned or "agpl" in cleaned:
+        return "AGPL-3.0"
 
     return _UNKNOWN

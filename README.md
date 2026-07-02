@@ -192,6 +192,20 @@ catches sibling packages published from the same repo under a *different*
 license (e.g. `hashicorp/consul/api`, which is actually MPL-2.0). This is a
 deliberate over-flag-for-review tradeoff, not an oversight: false positives
 cost a few minutes of manual review, false negatives cost a real violation.
+Confirmed in a 50-target real-world corpus test: `grafana/grafana`,
+`prometheus`, `influxdb`, and `traefik` all import `hashicorp/consul/api` for
+service discovery and get incorrectly swept into a BSL-1.1 finding.
+
+**Multi-license package declarations are treated as OR, not AND.** Some
+packages declare multiple licenses covering *different files* within the same
+package (a Debian packaging convention — e.g. `libwmf`'s copyright file lists
+AGPL-3, GD, ISC, and LGPL-2 as covering different components). LicenseGuard
+joins these with "OR" semantics (pick any one), which is imprecise for what's
+actually an "AND" aggregate. In practice this errs toward flagging real
+restrictive components (as with libwmf's genuine AGPL-3.0 file, found inside
+the official `ruby` and `rust` Docker images) rather than hiding them, but the
+OR framing in the finding message doesn't capture the nuance that only some
+files carry that license.
 
 **syft frequently returns no license metadata for compiled binaries.** The
 `redis` and `terraform` binaries both come back with `licenses: []` from

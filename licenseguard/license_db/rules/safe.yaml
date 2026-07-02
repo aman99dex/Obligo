@@ -60,3 +60,10 @@
   package_patterns: []
   violations: []
   references: ["https://spdx.org/licenses/PSF-2.0.html"]
+
+- id: MIT-CMU
+  name: "CMU License (MIT-CMU)"
+  risk_tier: safe
+  package_patterns: []
+  violations: []
+  references: ["https://spdx.org/licenses/MIT-CMU.html"]
