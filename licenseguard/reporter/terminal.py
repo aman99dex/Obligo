@@ -4,6 +4,7 @@ from rich.console import Console
 from rich.table import Table
 
 from licenseguard.evaluator import Finding
+from licenseguard.limitations import KNOWN_LIMITATIONS
 
 _SEVERITY_STYLE = {
     "critical": "bold red",
@@ -20,8 +21,13 @@ _SEVERITY_LABEL = {
 }
 
 
-def render_json(findings: list[Finding]) -> str:
-    return json.dumps([f.model_dump() for f in findings], indent=2)
+def render_json(findings: list[Finding], warnings: list[str] | None = None) -> str:
+    payload = {
+        "findings": [f.model_dump() for f in findings],
+        "warnings": warnings or [],
+        "known_limitations": [lim.model_dump() for lim in KNOWN_LIMITATIONS],
+    }
+    return json.dumps(payload, indent=2)
 
 
 def render_terminal(

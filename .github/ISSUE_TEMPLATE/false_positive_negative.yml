@@ -1,0 +1,68 @@
+name: False positive / false negative finding
+description: A scan reported a finding that's wrong, or missed one that should have fired
+labels: ["finding-accuracy"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of issue is this?
+      options:
+        - False positive (flagged something that isn't actually a violation)
+        - False negative (missed a real violation)
+        - Wrong severity (right finding, wrong CRITICAL/WARNING/INFO level)
+        - Wrong remediation advice
+    validations:
+      required: true
+
+  - type: input
+    id: package
+    attributes:
+      label: Package name and version
+      placeholder: "e.g. redis 7.4.0, or github.com/hashicorp/consul/api v1.28.0"
+    validations:
+      required: true
+
+  - type: input
+    id: detected-license
+    attributes:
+      label: License LicenseGuard detected (or "none"/"unknown" if that's the issue)
+      placeholder: "e.g. RSALv2-OR-SSPLv1"
+
+  - type: textarea
+    id: context-yaml
+    attributes:
+      label: Your context.yaml (remove company.employee_count/total_funding_usd if sensitive — those aren't needed to diagnose a finding)
+      render: yaml
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What finding did you expect?
+      placeholder: "e.g. no finding at all — this is base-OS busybox, not something we modified"
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: What finding did you actually get?
+      description: Paste the terminal output or JSON finding
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: LicenseGuard version
+      placeholder: "output of `licenseguard --version` or the pip/git version you installed"
+    validations:
+      required: true
+
+  - type: input
+    id: scan-command
+    attributes:
+      label: Scan command used
+      placeholder: "e.g. licenseguard scan docker redis:latest --context context.yaml"

@@ -19,6 +19,15 @@ from licenseguard.scanner.process_list import scan_k8s
 from licenseguard.scanner.remote import scan_ssh
 from licenseguard.storage import list_scan_runs, record_scan
 from licenseguard.bundle import check_local_image_exists, create_bundle, local_image_ref
+from licenseguard.limitations import KNOWN_LIMITATIONS
+from licenseguard import __version__
+
+
+def _version_callback(value: bool):
+    if value:
+        print(f"licenseguard {__version__}")
+        raise typer.Exit()
+
 
 app = typer.Typer(name="licenseguard", no_args_is_help=True)
 scan_app = typer.Typer(no_args_is_help=True)
@@ -31,6 +40,15 @@ app.add_typer(bundle_app, name="bundle")
 console = Console()
 
 _TEMPLATES_DIR = Path(__file__).parent / "templates"
+
+
+@app.callback()
+def main(
+    version: Optional[bool] = typer.Option(
+        None, "--version", callback=_version_callback, is_eager=True, help="Show version and exit"
+    ),
+):
+    pass
 
 
 @app.command()
@@ -76,6 +94,15 @@ def doctor():
 
 
 @app.command()
+def limitations():
+    """Show LicenseGuard's known limitations — read this before trusting a clean scan."""
+    for lim in KNOWN_LIMITATIONS:
+        console.print(f"\n[bold yellow]{lim.summary}[/bold yellow]")
+        console.print(lim.detail)
+    console.print(f"\n[dim]{len(KNOWN_LIMITATIONS)} known limitations. Full detail in README.md.[/dim]")
+
+
+@app.command()
 def history(limit: int = typer.Option(20, "--limit")):
     """Show past scan runs recorded in ~/.licenseguard/db.sqlite."""
     runs = list_scan_runs(limit=limit)
@@ -117,21 +144,29 @@ def _load_context_or_exit(context_path: Path):
 
 
 def _report(sbom, context, fmt: str, output: Optional[Path], quiet: bool) -> int:
-    for warning in sbom.warnings:
-        console.print(f"[bold yellow]WARNING: {warning}[/bold yellow]")
-
     rules = load_rules()
     findings = evaluate(sbom, context, rules)
     record_scan(sbom, context, findings)
 
     if fmt == "json":
-        output_text = render_json(findings)
+        # Never print anything via Rich here — stdout must stay pure JSON for
+        # `--json | jq` to work. Warnings and limitations travel as payload
+        # keys instead of a printed banner (see render_json).
+        output_text = render_json(findings, warnings=sbom.warnings)
         if output:
             output.write_text(output_text)
             console.print(f"[green]Wrote {output}[/green]")
         else:
             print(output_text)
         return 1 if any(f.severity == "critical" for f in findings) else 0
+
+    for warning in sbom.warnings:
+        console.print(f"[bold yellow]WARNING: {warning}[/bold yellow]")
+    if not quiet:
+        console.print(
+            f"[dim]{len(KNOWN_LIMITATIONS)} known limitations apply — "
+            f"run `licenseguard limitations` for details[/dim]"
+        )
 
     if fmt == "html":
         html = render_html(findings, sbom, context)

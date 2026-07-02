@@ -6,6 +6,7 @@ from jinja2 import Environment, FileSystemLoader
 
 from licenseguard.context import Context
 from licenseguard.evaluator import Finding
+from licenseguard.limitations import KNOWN_LIMITATIONS
 from licenseguard.sbom import SBOM
 
 _TEMPLATES_DIR = Path(__file__).parent / "templates"
@@ -51,4 +52,5 @@ def render_html(findings: list[Finding], sbom: SBOM, context: Context) -> str:
         context=context,
         context_display=context_display,
         sbom_json_encoded=sbom_json_encoded,
+        known_limitations=KNOWN_LIMITATIONS,
     )

@@ -300,6 +300,17 @@
   <a class="download-btn" download="sbom.json" href="data:application/json;charset=utf-8,{{ sbom_json_encoded }}">Download SBOM as JSON</a>
 </div>
 
+<div class="section s-neutral">
+  <details class="collapsible">
+    <summary>{{ known_limitations | length }} known limitations — read before trusting a clean scan</summary>
+    <div class="code-block">
+      {% for lim in known_limitations %}
+      <p><strong>{{ lim.summary }}</strong><br>{{ lim.detail }}</p>
+      {% endfor %}
+    </div>
+  </details>
+</div>
+
 <script>
   document.getElementById('pkg-search').addEventListener('input', function (e) {
     const q = e.target.value.toLowerCase();

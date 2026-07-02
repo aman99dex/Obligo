@@ -18,10 +18,6 @@ _IGNORED_DIRS = {"node_modules", ".venv", "venv", ".git", "__pycache__", "dist",
 
 
 def scan_npm(project_path: Path) -> list[Package]:
-    if shutil.which("license-checker") is None:
-        logger.warning("license-checker not found on PATH — skipping npm scan")
-        return []
-
     package_json = project_path / "package.json"
     try:
         json.loads(package_json.read_text())
@@ -30,6 +26,10 @@ def scan_npm(project_path: Path) -> list[Package]:
             f"{package_json} is not valid JSON ({exc}). license-checker would "
             "silently report zero packages for this — fix the manifest and re-scan."
         ) from exc
+
+    if shutil.which("license-checker") is None:
+        logger.warning("license-checker not found on PATH — skipping npm scan")
+        return []
 
     result = subprocess.run(
         ["license-checker", "--json"],
