@@ -19,14 +19,15 @@ class Limitation(BaseModel):
 KNOWN_LIMITATIONS: list[Limitation] = [
     Limitation(
         id="global-context-flag",
-        summary="Context is global, not per-package",
+        summary="Modification tracking is opt-in per package for OS packages",
         detail=(
-            "`you_distribute_modified_version` is one flag applied to every package "
-            "in the SBOM. If you fork n8n but ship Alpine's `busybox` unmodified, the "
-            "tool can't tell those apart — it will correctly flag your n8n fork *and* "
-            "will also flag `busybox`/`bash`/`git` under GPL-2.0/GPL-3.0 in the same "
-            "scan. Treat GPL/AGPL findings against OS-level packages you clearly "
-            "didn't touch as a prompt for human judgment, not an automatic blocker."
+            "`modified_packages` (0.2.0+) scopes `you_distribute_modified_version` "
+            "to specific packages instead of applying it globally — OS-level packages "
+            "default to 'not modified' unless explicitly listed. The remaining edge "
+            "case runs the other direction: forgetting to list a package you did "
+            "modify now silently under-reports for that one package instead of "
+            "over-reporting. Double-check `modified_packages` covers everything you "
+            "actually changed."
         ),
     ),
     Limitation(

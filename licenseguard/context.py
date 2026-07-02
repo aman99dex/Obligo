@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from licenseguard.errors import LicenseGuardError
 
@@ -32,6 +32,15 @@ class Context(BaseModel):
     # Added beyond the original spec to cover BSL/Elastic-2.0 rules.
     you_offer_as_managed_service: bool = False
     you_compete_with_elastic: bool = False
+
+    # fnmatch glob patterns (e.g. "n8n*") naming packages you actually modify
+    # or distribute yourself. `you_distribute_modified_version` alone is too
+    # coarse: applied globally it makes GPL/AGPL fire against every OS-level
+    # package (busybox, bash, git) in a Docker image, not just the software
+    # you actually forked. A package matching one of these patterns is always
+    # treated as modified/distributed by you, regardless of ecosystem;
+    # ecosystem="os" packages default to NOT modified unless listed here.
+    modified_packages: list[str] = Field(default_factory=list)
 
 
 def load_context(path: Path) -> Context:

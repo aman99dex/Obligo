@@ -1,3 +1,4 @@
+import fnmatch
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -13,6 +14,25 @@ from licenseguard.license_normalize import normalize
 from licenseguard.sbom import SBOM, Package
 
 _SEVERITY_ORDER = {"critical": 0, "warning": 1, "info": 2, "unknown": 3}
+
+
+def _effective_context(context: Context, package: Package) -> Context:
+    """
+    you_distribute_modified_version applied globally makes GPL/AGPL fire
+    against every OS-level package (busybox, bash, git) in a Docker image,
+    not just the software actually forked. Packages explicitly listed in
+    modified_packages are always treated as modified; ecosystem="os"
+    packages default to NOT modified otherwise, since a user forking one
+    application has no reasonable way to have also modified their base OS.
+    """
+    if not context.you_distribute_modified_version:
+        return context
+    explicitly_modified = any(
+        fnmatch.fnmatch(package.name, pattern) for pattern in context.modified_packages
+    )
+    if explicitly_modified or package.ecosystem != "os":
+        return context
+    return context.model_copy(update={"you_distribute_modified_version": False})
 
 
 class Finding(BaseModel):
@@ -34,6 +54,7 @@ def evaluate(sbom: SBOM, context: Context, rules: list[LicenseRule]) -> list[Fin
 
     for package in sbom.packages:
         license_id = package.license_id or normalize(package.raw_license)
+        effective_context = _effective_context(context, package)
 
         if package.ecosystem == "vendored":
             # ScanCode text-detection findings are heuristic, not manifest-declared
@@ -84,7 +105,7 @@ def evaluate(sbom: SBOM, context: Context, rules: list[LicenseRule]) -> list[Fin
             for violation in rule.violations:
                 if violation.severity == "safe":
                     continue
-                if context_matches(context, violation.condition):
+                if context_matches(effective_context, violation.condition):
                     eligible = [
                         tier.name for tier in violation.tiers if _tier_eligible(context, tier)
                     ]

@@ -98,7 +98,7 @@ host, missing file). Warnings and info findings never fail the build.
 
 ## Command reference
 
-```
+```text
 licenseguard init [path] [--force]
 licenseguard doctor
 licenseguard history [--limit N]
@@ -142,10 +142,18 @@ users_interact_over_network: true
 source_is_proprietary: true
 you_offer_as_managed_service: false
 you_compete_with_elastic: false
+modified_packages: ["n8n*"]   # glob patterns for packages you actually modify/distribute
 company:
   employee_count: 15
   total_funding_usd: 2000000
 ```
+
+`modified_packages` scopes `you_distribute_modified_version` to specific packages
+(fnmatch globs). Without it, the flag applies globally — but for OS-level packages
+(`ecosystem: os`, e.g. Alpine base image contents) it's conservatively treated as
+`false` unless the package matches an entry here, so forking n8n doesn't also flag
+`busybox`/`bash`/`git` under GPL. Non-OS packages (npm/pip/go) are unaffected by
+this distinction and always use the global flag as-is.
 
 A rule's `condition` is a dict of these fields — all keys must match (AND).
 Multiple `violations` on one rule are OR'd against each other (this is how
@@ -164,15 +172,17 @@ without a bespoke boolean-logic DSL). Numeric fields support operators:
 
 ## Known limitations (read this before trusting a clean scan)
 
-**Context is global, not per-package.** `you_distribute_modified_version` is
-one flag applied to every package in the SBOM. If you fork n8n but ship
-Alpine's `busybox` unmodified, the tool can't tell those apart — it will
-correctly flag your n8n fork *and* will also flag `busybox`/`bash`/`git`
-under GPL-2.0/GPL-3.0 in the same scan, because the model has no way to know
-you didn't modify those. This produced real critical findings during testing
-against `n8n`, `mongo`, `redis`, `postgres`, and `node` base images. Treat
-GPL/AGPL findings against OS-level packages you clearly didn't touch as a
-prompt for human judgment, not an automatic blocker.
+**Modification tracking is opt-in per package, and conservative by default for
+OS packages.** `modified_packages` (added in 0.2.0) lets you scope
+`you_distribute_modified_version` to specific packages instead of applying it
+globally — OS-level packages (`ecosystem: os`) default to "not modified"
+unless explicitly listed, fixing the false positives this used to cause
+against `busybox`/`bash`/`git` in `mongo`/`redis`/`postgres`/`node` base
+images. The remaining edge case runs the other direction: if you forget to
+list a package you genuinely did modify, it now silently under-reports for
+that one package instead of over-reporting — a conservative default, but
+still worth double-checking `modified_packages` covers everything you
+actually changed.
 
 **Go monorepo package-pattern matching can over-match.** BSL-1.1's patterns
 (`*/hashicorp/consul/*`, etc.) are needed because syft reports Go packages by
@@ -240,11 +250,8 @@ Postgres backend, no way to compare scan history across a team's laptops.
 
 Roughly in order of value-per-effort:
 
-1. **Per-package modification/distribution tracking.** Replace the single
-   global `you_distribute_modified_version` flag with a per-package or
-   per-ecosystem override (e.g. "I only modified `n8n*` packages") so GPL
-   findings against untouched base-OS packages stop firing. This is the
-   single biggest accuracy improvement available.
+1. ~~**Per-package modification/distribution tracking.**~~ Done in 0.2.0 —
+   see `modified_packages` in the context.yaml model above.
 2. **BSL Change Date parsing.** Extract the `Change Date` from a package's
    actual `LICENSE` file (available via syft's file listing or a direct
    fetch) and re-evaluate as the post-conversion license once that date has
@@ -293,7 +300,7 @@ context.yaml edge cases, and rule-database edge cases by hand.
 
 ## Project layout
 
-```
+```text
 licenseguard/
 ├── cli.py                    # Typer app — every command
 ├── context.py                # Pydantic Context/Company models + loader

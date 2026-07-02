@@ -21,6 +21,10 @@ customers_pay: false
 you_are_the_operator: true
 
 # Does your company ship a modified/forked version of this software?
+# This applies broadly across your whole SBOM by default — e.g. if true, it
+# also affects how GPL/AGPL packages are evaluated. If you only modified
+# specific packages (e.g. you forked n8n but didn't touch Alpine's busybox),
+# list them in modified_packages below instead of relying on this alone.
 you_distribute_modified_version: false
 
 # Does your company compete with the software vendor in the same market?
@@ -41,6 +45,17 @@ you_offer_as_managed_service: false
 # Does your company compete with Elastic in the same market?
 # (relevant for Elastic License 2.0)
 you_compete_with_elastic: false
+
+# Glob patterns naming packages you actually modify/distribute yourself
+# (fnmatch-style, e.g. "n8n*"). Packages matching one of these are always
+# treated as modified/distributed by you. OS-level packages (busybox, bash,
+# git, etc. inside a Docker image) are assumed NOT modified unless listed
+# here, even if you_distribute_modified_version above is true — otherwise
+# every GPL-licensed base-OS package in the image would incorrectly get
+# flagged alongside whatever you actually forked.
+modified_packages: []
+#   e.g. if you forked n8n:
+#   modified_packages: ["n8n*"]
 
 # Company info (used for tier eligibility checks, e.g. n8n Startup tier)
 company:

@@ -218,6 +218,94 @@ def test_vendored_license_always_warns_regardless_of_context(rules):
     assert any(f.severity == "warning" and f.rule_id == "scancode-text-detection" for f in findings)
 
 
+def test_os_package_not_flagged_gpl_without_override(rules):
+    # The core bug fix: a base-OS GPL package (e.g. busybox inside a Docker
+    # image) must NOT be flagged just because you_distribute_modified_version
+    # is globally true for the software you actually forked.
+    ctx = make_context(
+        source_is_proprietary=True, you_distribute_modified_version=True
+    )
+    sbom = make_sbom(pkg("busybox", "GPL-2.0", ecosystem="os"))
+    findings = evaluate(sbom, ctx, rules)
+    assert all(f.rule_id != "GPL-2.0" for f in findings)
+
+
+def test_os_package_flagged_gpl_when_explicitly_in_modified_packages(rules):
+    ctx = make_context(
+        source_is_proprietary=True,
+        you_distribute_modified_version=True,
+        modified_packages=["busybox"],
+    )
+    sbom = make_sbom(pkg("busybox", "GPL-2.0", ecosystem="os"))
+    findings = evaluate(sbom, ctx, rules)
+    assert any(f.rule_id == "GPL-2.0" and f.severity == "critical" for f in findings)
+
+
+def test_os_package_flagged_gpl_when_matching_glob_pattern(rules):
+    ctx = make_context(
+        source_is_proprietary=True,
+        you_distribute_modified_version=True,
+        modified_packages=["busybox*"],
+    )
+    sbom = make_sbom(pkg("busybox-binsh", "GPL-2.0", ecosystem="os"))
+    findings = evaluate(sbom, ctx, rules)
+    assert any(f.rule_id == "GPL-2.0" and f.severity == "critical" for f in findings)
+
+
+def test_non_os_package_unaffected_by_new_logic(rules):
+    # npm/pip/go packages keep the old global behavior — only OS-ecosystem
+    # packages get the conservative default.
+    ctx = make_context(source_is_proprietary=True, you_distribute_modified_version=True)
+    sbom = make_sbom(pkg("some-gpl-lib", "GPL-2.0", ecosystem="npm"))
+    findings = evaluate(sbom, ctx, rules)
+    assert any(f.rule_id == "GPL-2.0" and f.severity == "critical" for f in findings)
+
+
+def test_os_package_unaffected_when_global_flag_is_false(rules):
+    ctx = make_context(source_is_proprietary=True, you_distribute_modified_version=False)
+    sbom = make_sbom(pkg("busybox", "GPL-2.0", ecosystem="os"))
+    findings = evaluate(sbom, ctx, rules)
+    assert all(f.rule_id != "GPL-2.0" for f in findings)
+
+
+def test_n8n_still_critical_with_explicit_modified_packages_override(rules):
+    # No true-positive regression: n8n itself is npm-ecosystem (not "os"),
+    # so it was never affected by the bug — but confirm it still works
+    # correctly alongside the new modified_packages field being set.
+    ctx = make_context(
+        deployment_model="distributed", customers_pay=True, modified_packages=["n8n*"]
+    )
+    sbom = make_sbom(pkg("n8n", "SUL-1.0", ecosystem="npm"))
+    findings = evaluate(sbom, ctx, rules)
+    assert any(f.rule_id == "SUL-1.0" and f.severity == "critical" for f in findings)
+
+
+def test_mixed_ecosystem_sbom_only_flags_appropriately(rules):
+    ctx = make_context(
+        deployment_model="distributed",
+        customers_pay=True,
+        source_is_proprietary=True,
+        you_distribute_modified_version=True,
+        modified_packages=["n8n*"],
+    )
+    sbom = make_sbom(
+        pkg("n8n", "SUL-1.0", ecosystem="npm"),
+        pkg("busybox", "GPL-2.0", ecosystem="os"),
+        pkg("bash", "GPL-3.0", ecosystem="os"),
+        pkg("some-other-lib", "GPL-2.0", ecosystem="npm"),
+    )
+    findings = evaluate(sbom, ctx, rules)
+    critical_rule_ids = {f.rule_id for f in findings if f.severity == "critical"}
+    # n8n (explicitly listed) and the non-OS GPL lib (old global behavior
+    # unaffected) both fire; the two unlisted OS packages do not.
+    assert "SUL-1.0" in critical_rule_ids
+    assert "GPL-2.0" in critical_rule_ids
+    gpl2_finding = next(f for f in findings if f.rule_id == "GPL-2.0" and f.severity == "critical")
+    assert "busybox" not in gpl2_finding.affected_packages
+    assert "some-other-lib" in gpl2_finding.affected_packages
+    assert "GPL-3.0" not in critical_rule_ids  # bash (os, unlisted) suppressed
+
+
 def test_findings_sorted_critical_first(rules):
     ctx = make_context(
         deployment_model="distributed",

@@ -84,7 +84,7 @@ def scan_docker_image(image_ref: str) -> SBOM:
         raw_license = " OR ".join(license_values) if license_values else None
 
         artifact_type = artifact.get("type", "")
-        ecosystem = "docker" if artifact_type in _OS_PACKAGE_TYPES else _map_ecosystem(artifact_type)
+        ecosystem = _map_ecosystem(artifact_type)
 
         packages.append(
             Package(
@@ -113,6 +113,8 @@ def _map_ecosystem(artifact_type: str) -> str:
         return "pip"
     if artifact_type in ("go-module",):
         return "go"
+    if artifact_type in _OS_PACKAGE_TYPES:
+        return "os"
     return "docker"
 
 
