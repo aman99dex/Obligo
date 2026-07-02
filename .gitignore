@@ -1,0 +1,12 @@
+.venv/
+.claude/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+*.html
+!templates/*.html
+context*.yaml
+!templates/context.yaml.j2

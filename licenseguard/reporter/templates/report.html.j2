@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LicenseGuard Scan Report — {{ scan_target }}</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:         #080D18;
+    --surface:    #101828;
+    --surface-2:  #162035;
+    --border:     #1D2E50;
+    --border-2:   #243660;
+    --text:       #C4D1E8;
+    --text-muted: #52668F;
+    --text-dim:   #38506E;
+
+    --accent:     #3D7FFF;
+    --critical:   #F04D65;
+    --warn:       #E8A320;
+    --ok:         #1BB87C;
+    --info:       #3BBDE0;
+    --partial:    #9B7FE8;
+
+    --mono: ui-monospace, Menlo, "SF Mono", Consolas, "Courier New", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+
+    --radius: 4px;
+  }
+
+  html { background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 15px; line-height: 1.6; }
+  body { max-width: 960px; margin: 0 auto; padding: 40px 24px 80px; }
+
+  .audit-header {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 20px;
+    margin-bottom: 32px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  .audit-header-left { display: flex; flex-direction: column; gap: 6px; }
+  .audit-eyebrow {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .audit-title {
+    font-family: var(--mono);
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: -0.01em;
+  }
+  .audit-meta {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 2px;
+  }
+
+  .verdicts { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+  .verdict-pill {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    padding: 5px 12px 5px 10px;
+    border-radius: var(--radius);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+  }
+  .verdict-pill .vdot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .verdict-critical { background: color-mix(in srgb, var(--critical) 12%, transparent); color: var(--critical); border: 1px solid color-mix(in srgb, var(--critical) 30%, transparent); }
+  .verdict-critical .vdot { background: var(--critical); }
+  .verdict-warn  { background: color-mix(in srgb, var(--warn) 12%, transparent); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent); }
+  .verdict-warn  .vdot { background: var(--warn); }
+  .verdict-ok    { background: color-mix(in srgb, var(--ok) 10%, transparent); color: var(--ok); border: 1px solid color-mix(in srgb, var(--ok) 25%, transparent); }
+  .verdict-ok    .vdot { background: var(--ok); }
+
+  .summary-block {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    margin-bottom: 40px;
+  }
+  .summary-block-header {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+  .summary-table { width: 100%; border-collapse: collapse; }
+  .summary-table td { padding: 11px 16px; vertical-align: top; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+  .summary-table tr:last-child td { border-bottom: none; }
+  .summary-table .col-key { font-family: var(--mono); font-size: 12px; color: var(--text-muted); white-space: nowrap; width: 220px; }
+  .summary-table .col-val { color: var(--text); }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 3px;
+    font-weight: 500;
+  }
+  .chip::before { content: ""; width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
+  .chip-critical { background: color-mix(in srgb, var(--critical) 14%, transparent); color: var(--critical); border: 1px solid color-mix(in srgb, var(--critical) 28%, transparent); }
+  .chip-critical::before { background: var(--critical); }
+  .chip-warn     { background: color-mix(in srgb, var(--warn) 12%, transparent); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent); }
+  .chip-warn::before { background: var(--warn); }
+  .chip-ok       { background: color-mix(in srgb, var(--ok) 10%, transparent); color: var(--ok); border: 1px solid color-mix(in srgb, var(--ok) 25%, transparent); }
+  .chip-ok::before { background: var(--ok); }
+  .chip-neutral  { background: var(--surface-2); color: var(--text-muted); border: 1px solid var(--border); }
+  .chip-neutral::before { background: var(--text-dim); }
+
+  .section { border-left: 2px solid var(--border); padding-left: 20px; margin-bottom: 32px; }
+  .section-eyebrow {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+  .section-title { font-family: var(--mono); font-size: 17px; font-weight: 600; color: var(--text); margin-bottom: 16px; text-wrap: balance; }
+  .section.s-critical { border-left-color: var(--critical); }
+  .section.s-warn     { border-left-color: var(--warn); }
+  .section.s-ok       { border-left-color: var(--ok); }
+  .section.s-neutral  { border-left-color: var(--border-2); }
+
+  p { color: var(--text); max-width: 68ch; line-height: 1.7; margin-bottom: 12px; }
+  p:last-child { margin-bottom: 0; }
+
+  .code-block { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin: 14px 0; overflow-x: auto; }
+  .code-block pre { font-family: var(--mono); font-size: 12.5px; color: var(--text); line-height: 1.8; white-space: pre; tab-size: 2; }
+  .code-block pre .key   { color: var(--text-muted); }
+  .code-block pre .val   { color: var(--info); }
+  .code-block pre .vwarn { color: var(--warn); }
+  .code-block pre .vcrit { color: var(--critical); }
+  .code-block pre .vok   { color: var(--ok); }
+
+  .finding { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin: 14px 0; background: var(--surface); }
+  .finding-label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 6px; }
+  .finding-critical .finding-label { color: var(--critical); }
+  .finding-warn     .finding-label { color: var(--warn); }
+  .finding p { font-size: 13.5px; margin-bottom: 0; }
+
+  .data-table-wrap { overflow-x: auto; margin: 14px 0; }
+  .data-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .data-table th {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    background: var(--surface-2);
+    white-space: nowrap;
+  }
+  .data-table td { padding: 9px 14px; border-bottom: 1px solid var(--border); vertical-align: top; color: var(--text); }
+  .data-table tr:last-child td { border-bottom: none; }
+  .data-table td.mono { font-family: var(--mono); font-size: 12px; color: var(--text-muted); }
+
+  .search-input {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13.5px;
+    padding: 9px 12px;
+    margin-bottom: 12px;
+  }
+  .search-input::placeholder { color: var(--text-dim); }
+
+  .download-btn {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+    border-radius: var(--radius);
+    padding: 8px 14px;
+    text-decoration: none;
+    margin-top: 8px;
+  }
+
+  .collapsible summary { cursor: pointer; color: var(--text-muted); font-family: var(--mono); font-size: 12px; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+
+<header class="audit-header">
+  <div class="audit-header-left">
+    <div class="audit-eyebrow">LicenseGuard Scan Report</div>
+    <div class="audit-title">{{ scan_target }}</div>
+    <div class="audit-meta">Generated {{ generated_at }} · scanner: {{ scanner }}</div>
+  </div>
+  <div class="verdicts">
+    {% if summary_counts.critical %}
+    <div class="verdict-pill verdict-critical"><span class="vdot"></span>{{ summary_counts.critical }} CRITICAL</div>
+    {% endif %}
+    {% if summary_counts.warning %}
+    <div class="verdict-pill verdict-warn"><span class="vdot"></span>{{ summary_counts.warning }} WARNING</div>
+    {% endif %}
+    {% if not summary_counts.critical %}
+    <div class="verdict-pill verdict-ok"><span class="vdot"></span>CLEAN</div>
+    {% endif %}
+  </div>
+</header>
+
+<div class="summary-block">
+  <div class="summary-block-header">Scan Summary</div>
+  <table class="summary-table">
+    <tr><td class="col-key">Target</td><td class="col-val">{{ scan_target }}</td></tr>
+    <tr><td class="col-key">Deployment model</td><td class="col-val">{{ context.deployment_model }}</td></tr>
+    <tr><td class="col-key">Packages scanned</td><td class="col-val">{{ package_count }}</td></tr>
+    <tr><td class="col-key">Critical / Warning / Info / Unknown</td><td class="col-val">
+      {{ summary_counts.critical }} / {{ summary_counts.warning }} / {{ summary_counts.info }} / {{ summary_counts.unknown }}
+    </td></tr>
+  </table>
+</div>
+
+{% for finding in findings %}
+<div class="section s-{{ 'critical' if finding.severity == 'critical' else ('warn' if finding.severity == 'warning' else 'neutral') }}">
+  <div class="section-eyebrow">{{ finding.license_id }} · {{ finding.severity | upper }}</div>
+  <div class="section-title">{{ finding.affected_packages | join(', ') }}</div>
+  <p>{{ finding.message }}</p>
+  {% if finding.remediation %}
+  <div class="finding finding-{{ 'critical' if finding.severity == 'critical' else 'warn' }}">
+    <div class="finding-label">Remediation</div>
+    <p>{{ finding.remediation }}</p>
+  </div>
+  {% endif %}
+  {% if finding.eligible_tiers %}
+  <p><span class="chip chip-ok">Eligible tiers: {{ finding.eligible_tiers | join(', ') }}</span></p>
+  {% endif %}
+</div>
+{% endfor %}
+
+{% if not findings %}
+<div class="section s-ok">
+  <div class="section-eyebrow">Result</div>
+  <div class="section-title">No violations found</div>
+  <p>Every scanned package is either safe under the current deployment context or not present in the rules database.</p>
+</div>
+{% endif %}
+
+<div class="section s-neutral">
+  <div class="section-eyebrow">Context Used</div>
+  <div class="section-title">Deployment posture</div>
+  <div class="code-block"><pre>{% for key, val in context_display.items() %}<span class="key">{{ key }}</span>: <span class="val">{{ val }}</span>
+{% endfor %}</pre></div>
+  <p style="color: var(--text-dim); font-size: 12.5px;">Company size/funding fields are used for tier-eligibility calculations only and are not shown here.</p>
+</div>
+
+<div class="section s-neutral">
+  <div class="section-eyebrow">Package Table</div>
+  <div class="section-title">All scanned packages ({{ package_count }})</div>
+  <input class="search-input" type="text" id="pkg-search" placeholder="Search packages by name or license…">
+  <div class="data-table-wrap">
+    <table class="data-table" id="pkg-table">
+      <thead><tr><th>Name</th><th>Version</th><th>License</th><th>Ecosystem</th></tr></thead>
+      <tbody>
+        {% for pkg in packages %}
+        <tr>
+          <td class="mono">{{ pkg.name }}</td>
+          <td class="mono">{{ pkg.version or '—' }}</td>
+          <td>{{ pkg.license_id }}</td>
+          <td class="mono">{{ pkg.ecosystem }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="section s-neutral">
+  <div class="section-eyebrow">Raw SBOM</div>
+  <div class="section-title">Download</div>
+  <a class="download-btn" download="sbom.json" href="data:application/json;charset=utf-8,{{ sbom_json_encoded }}">Download SBOM as JSON</a>
+</div>
+
+<script>
+  document.getElementById('pkg-search').addEventListener('input', function (e) {
+    const q = e.target.value.toLowerCase();
+    document.querySelectorAll('#pkg-table tbody tr').forEach(function (row) {
+      row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none';
+    });
+  });
+</script>
+
+</body>
+</html>

@@ -1,0 +1,175 @@
+- id: SUL-1.0
+  name: "Sustainable Use License 1.0 (n8n)"
+  risk_tier: commercial
+  package_patterns: ["n8n", "n8n-*"]
+  violations:
+    - condition:
+        deployment_model: [distributed, embedded]
+        customers_pay: true
+      severity: critical
+      message: >
+        §7 Commercial Distribution — n8n is licensed under SUL-1.0, which
+        prohibits distributing it to customer infrastructure as part of a
+        paid product or service without a commercial license.
+      remediation: >
+        Purchase an n8n commercial license, keep n8n on your own
+        infrastructure and expose an API to customers instead, or migrate to
+        a permissively licensed workflow engine (e.g. Kestra, Apache-2.0).
+      tiers:
+        - name: Startup
+          eligibility:
+            company.employee_count: {lte: 20}
+            company.total_funding_usd: {lte: 5000000}
+          note: "May qualify for n8n's Startup tier — verify current terms with n8n directly."
+        - name: Business
+          eligibility:
+            company.employee_count: {lte: 200}
+          note: "n8n Business tier."
+        - name: Enterprise
+          eligibility: {}
+          note: "n8n Enterprise tier — custom quote."
+    - condition:
+        customers_see_ui: true
+        customers_pay: true
+      severity: critical
+      message: >
+        OEM/Embed trigger — paying customers can interact with n8n's UI
+        directly. This requires an OEM/Embed commercial license under
+        SUL-1.0, separate from standard commercial distribution.
+      remediation: >
+        Lock the n8n editor behind auth so only your own staff can reach it,
+        or negotiate an OEM/Embed license with n8n.
+    - condition:
+        deployment_model: internal
+      severity: safe
+      message: "Internal use only — permitted under SUL-1.0 without restriction."
+  references: ["https://docs.n8n.io/sustainable-use-license/"]
+
+- id: BSL-1.1
+  name: "Business Source License 1.1 (HashiCorp)"
+  risk_tier: commercial
+  # Bare names cover npm/pip-reported packages; the "*/hashicorp/<name>"
+  # forms cover Go module paths as reported by syft (e.g.
+  # "github.com/hashicorp/terraform"), including its own internal
+  # subpackages ("github.com/hashicorp/terraform/internal/..."). Deliberately
+  # NOT "*terraform*" — that would also match sibling packages like
+  # "hashicorp/terraform-plugin-go", which ship under a separate MPL-2.0
+  # license, not BSL-1.1.
+  package_patterns:
+    - "terraform"
+    - "vault"
+    - "consul"
+    - "nomad"
+    - "packer"
+    - "*/hashicorp/terraform"
+    - "*/hashicorp/terraform/*"
+    - "*/hashicorp/vault"
+    - "*/hashicorp/vault/*"
+    - "*/hashicorp/consul"
+    - "*/hashicorp/consul/*"
+    - "*/hashicorp/nomad"
+    - "*/hashicorp/nomad/*"
+    - "*/hashicorp/packer"
+    - "*/hashicorp/packer/*"
+  violations:
+    - condition:
+        you_compete_with_vendor: true
+      severity: critical
+      message: >
+        BSL-1.1 prohibits offering a competing product or service built on
+        this software. Your company competes with the vendor in the same
+        market.
+      remediation: >
+        Purchase a commercial license from the vendor, or migrate to the
+        post-fork open-source alternative (e.g. OpenTofu for Terraform).
+  references: ["https://mariadb.com/bsl11/"]
+
+- id: SSPL-1.0
+  name: "Server Side Public License 1.0"
+  risk_tier: commercial
+  # "elasticsearch" deliberately excluded: it was briefly SSPL-1.0 (2021) but
+  # relicensed to Elastic License 2.0 shortly after — see the Elastic-2.0
+  # rule below. Keeping it here too would fire two conflicting critical
+  # findings for the same real-world image.
+  package_patterns: ["mongodb", "mongo"]
+  violations:
+    - condition:
+        deployment_model: saas
+        users_interact_over_network: true
+        source_is_proprietary: true
+      severity: critical
+      message: >
+        SSPL-1.0 requires you to open-source your entire service stack
+        (management software, UI, APIs, monitoring, hosting software) if you
+        offer this software as a network service. Your source stays
+        proprietary.
+      remediation: >
+        Open-source your full service stack under SSPL-1.0, purchase a
+        commercial license, or migrate to a non-SSPL alternative (e.g.
+        OpenSearch for Elasticsearch).
+  references: ["https://www.mongodb.com/licensing/server-side-public-license"]
+
+- id: RSALv2-OR-SSPLv1
+  name: "Redis Source Available License v2 / Server Side Public License v1 (Redis 7.4+)"
+  risk_tier: commercial
+  package_patterns: ["redis", "redis-server", "redis-stack*"]
+  violations:
+    - condition:
+        deployment_model: saas
+        you_offer_as_managed_service: true
+      severity: critical
+      message: >
+        Redis 7.4+ is dual-licensed under RSALv2/SSPLv1 (both licenses,
+        user's choice). Both prohibit offering Redis as a managed database
+        service to third parties without a commercial agreement with
+        Redis Ltd. syft/package managers often report no license string at
+        all for the compiled redis binary — this rule matches on package
+        name so the restriction is still flagged.
+      remediation: >
+        Purchase a Redis commercial license, migrate to a BSD-licensed fork
+        (e.g. Valkey), or pin to a pre-7.4 Redis release (still BSD-3-Clause).
+  references: ["https://redis.io/legal/licenses/"]
+
+- id: Commons-Clause
+  name: "Commons Clause"
+  risk_tier: commercial
+  package_patterns: []
+  violations:
+    - condition:
+        customers_pay: true
+      severity: critical
+      message: >
+        Commons Clause prohibits selling a product whose value derives
+        substantially from this software. Your customers pay for a product
+        built on it.
+      remediation: >
+        Purchase a commercial license from the vendor, or restructure your
+        offering so the paid value is not derived from this software.
+  references: ["https://commonsclause.com/"]
+
+- id: Elastic-2.0
+  name: "Elastic License 2.0"
+  risk_tier: commercial
+  package_patterns: ["elasticsearch", "kibana"]
+  violations:
+    - condition:
+        deployment_model: saas
+        you_compete_with_elastic: true
+      severity: critical
+      message: >
+        Elastic License 2.0 prohibits providing this software to third
+        parties as a managed service that competes with Elastic.
+      remediation: >
+        Purchase an Elastic commercial license, or migrate to a non-Elastic
+        alternative (e.g. OpenSearch).
+    - condition:
+        deployment_model: saas
+        you_offer_as_managed_service: true
+      severity: critical
+      message: >
+        Elastic License 2.0 prohibits offering this software as a managed or
+        hosted service to third parties.
+      remediation: >
+        Purchase an Elastic commercial license, or migrate to a non-Elastic
+        alternative (e.g. OpenSearch).
+  references: ["https://www.elastic.co/licensing/elastic-license"]

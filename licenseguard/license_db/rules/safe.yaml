@@ -1,0 +1,62 @@
+- id: MIT
+  name: "MIT License"
+  risk_tier: safe
+  package_patterns: []
+  violations: []
+  references: ["https://spdx.org/licenses/MIT.html"]
+
+- id: Apache-2.0
+  name: "Apache License 2.0"
+  risk_tier: safe
+  package_patterns: []
+  violations: []
+  references: ["https://spdx.org/licenses/Apache-2.0.html"]
+
+- id: BSD-2-Clause
+  name: "BSD 2-Clause License"
+  risk_tier: safe
+  package_patterns: []
+  violations: []
+  references: ["https://spdx.org/licenses/BSD-2-Clause.html"]
+
+- id: BSD-3-Clause
+  name: "BSD 3-Clause License"
+  risk_tier: safe
+  package_patterns: []
+  violations: []
+  references: ["https://spdx.org/licenses/BSD-3-Clause.html"]
+
+- id: ISC
+  name: "ISC License"
+  risk_tier: safe
+  package_patterns: []
+  violations: []
+  references: ["https://spdx.org/licenses/ISC.html"]
+
+- id: CC0-1.0
+  name: "Creative Commons Zero v1.0 Universal"
+  risk_tier: safe
+  package_patterns: []
+  violations: []
+  references: ["https://spdx.org/licenses/CC0-1.0.html"]
+
+- id: Unlicense
+  name: "The Unlicense"
+  risk_tier: safe
+  package_patterns: []
+  violations: []
+  references: ["https://spdx.org/licenses/Unlicense.html"]
+
+- id: 0BSD
+  name: "BSD Zero Clause License"
+  risk_tier: safe
+  package_patterns: []
+  violations: []
+  references: ["https://spdx.org/licenses/0BSD.html"]
+
+- id: PSF-2.0
+  name: "Python Software Foundation License 2.0"
+  risk_tier: safe
+  package_patterns: []
+  violations: []
+  references: ["https://spdx.org/licenses/PSF-2.0.html"]

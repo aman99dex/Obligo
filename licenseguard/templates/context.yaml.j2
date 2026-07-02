@@ -1,0 +1,48 @@
+# context.yaml — fill this in before scanning.
+# Every license evaluation LicenseGuard runs depends on these fields.
+
+# How does this software reach end users?
+#   internal    = only your company's employees use it, on your servers
+#   saas        = your servers, customers access via browser/API
+#   distributed = you ship software to customer infrastructure
+#   embedded    = you bundle it inside your own product
+deployment_model: internal
+
+# Does the software physically run on customer-owned hardware/servers?
+runs_on_customer_hardware: false
+
+# Do paying customers interact directly with the UI of this software?
+customers_see_ui: false
+
+# Is this software part of a product or service that customers pay for?
+customers_pay: false
+
+# Does your company operate/manage the software even when it runs on customer hardware?
+you_are_the_operator: true
+
+# Does your company ship a modified/forked version of this software?
+you_distribute_modified_version: false
+
+# Does your company compete with the software vendor in the same market?
+# (relevant for HashiCorp BSL-licensed packages: Terraform, Vault, Consul)
+you_compete_with_vendor: false
+
+# Do end users interact with this software over a network?
+# (relevant for AGPL/SSPL — network use can be a distribution trigger)
+users_interact_over_network: false
+
+# Is your company's own source code kept proprietary?
+source_is_proprietary: true
+
+# Do you offer this software as a managed/hosted service to third parties?
+# (relevant for Elastic License 2.0)
+you_offer_as_managed_service: false
+
+# Does your company compete with Elastic in the same market?
+# (relevant for Elastic License 2.0)
+you_compete_with_elastic: false
+
+# Company info (used for tier eligibility checks, e.g. n8n Startup tier)
+company:
+  employee_count: 15
+  total_funding_usd: 2000000

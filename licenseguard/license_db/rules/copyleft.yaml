@@ -1,0 +1,110 @@
+- id: GPL-2.0
+  name: "GNU General Public License v2.0"
+  risk_tier: copyleft
+  package_patterns: []
+  violations:
+    - condition:
+        source_is_proprietary: true
+        you_distribute_modified_version: true
+      severity: critical
+      message: >
+        GPL-2.0 requires source disclosure for distributed modified versions.
+        You distribute a modified version of this package while keeping your
+        own source proprietary — this is a GPL-2.0 violation.
+      remediation: >
+        Either open-source your modifications under GPL-2.0, avoid distributing
+        the modified version, or replace this dependency with a permissively
+        licensed alternative.
+  references: ["https://spdx.org/licenses/GPL-2.0-only.html"]
+
+- id: GPL-3.0
+  name: "GNU General Public License v3.0"
+  risk_tier: copyleft
+  package_patterns: []
+  violations:
+    - condition:
+        source_is_proprietary: true
+        you_distribute_modified_version: true
+      severity: critical
+      message: >
+        GPL-3.0 requires source disclosure for distributed modified versions.
+        You distribute a modified version of this package while keeping your
+        own source proprietary — this is a GPL-3.0 violation.
+      remediation: >
+        Either open-source your modifications under GPL-3.0, avoid distributing
+        the modified version, or replace this dependency with a permissively
+        licensed alternative.
+  references: ["https://spdx.org/licenses/GPL-3.0-only.html"]
+
+- id: AGPL-3.0
+  name: "GNU Affero General Public License v3.0"
+  risk_tier: copyleft
+  package_patterns: []
+  violations:
+    - condition:
+        users_interact_over_network: true
+        source_is_proprietary: true
+      severity: critical
+      message: >
+        AGPL-3.0 treats network use as a distribution trigger. Users interact
+        with this software over a network while your source stays proprietary
+        — you must offer the complete corresponding source to those users.
+      remediation: >
+        Open-source the service's source code under AGPL-3.0, or replace this
+        dependency with a non-network-copyleft alternative.
+  references: ["https://spdx.org/licenses/AGPL-3.0-only.html"]
+
+- id: LGPL-2.1
+  name: "GNU Lesser General Public License v2.1"
+  risk_tier: copyleft
+  package_patterns: []
+  violations:
+    - condition:
+        source_is_proprietary: true
+        you_distribute_modified_version: true
+      severity: warning
+      message: >
+        LGPL-2.1 only requires source disclosure if this library is statically
+        linked into your proprietary application. Static linking cannot be
+        detected from package metadata alone — manual review needed.
+      remediation: >
+        Confirm whether this library is dynamically or statically linked. If
+        statically linked, either open-source your modifications or switch to
+        dynamic linking.
+  references: ["https://spdx.org/licenses/LGPL-2.1-only.html"]
+
+- id: LGPL-3.0
+  name: "GNU Lesser General Public License v3.0"
+  risk_tier: copyleft
+  package_patterns: []
+  violations:
+    - condition:
+        source_is_proprietary: true
+        you_distribute_modified_version: true
+      severity: warning
+      message: >
+        LGPL-3.0 only requires source disclosure if this library is statically
+        linked into your proprietary application. Static linking cannot be
+        detected from package metadata alone — manual review needed.
+      remediation: >
+        Confirm whether this library is dynamically or statically linked. If
+        statically linked, either open-source your modifications or switch to
+        dynamic linking.
+  references: ["https://spdx.org/licenses/LGPL-3.0-only.html"]
+
+- id: MPL-2.0
+  name: "Mozilla Public License 2.0"
+  risk_tier: copyleft
+  package_patterns: []
+  violations:
+    - condition:
+        you_distribute_modified_version: true
+      severity: info
+      message: >
+        MPL-2.0 is file-level copyleft: only files you modify within this
+        package must be disclosed, not your entire codebase. Manual review of
+        which files were modified is required.
+      remediation: >
+        Disclose the source of any MPL-licensed files you modified; no
+        obligation applies to your own separate source files.
+  references: ["https://spdx.org/licenses/MPL-2.0.html"]
