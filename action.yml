@@ -1,0 +1,59 @@
+# Composite GitHub Action: drop LicenseGuard into any workflow.
+#
+#   - uses: <owner>/licenseguard@v1        # once the repo is public
+#     with:
+#       path: .
+#       context-file: context.yaml
+#       fail-on: warning
+#       strict: "true"
+#
+# For SARIF upload to GitHub code scanning, add:
+#       format: sarif
+#       output: licenseguard.sarif
+#   - uses: github/codeql-action/upload-sarif@v3
+#     with: { sarif_file: licenseguard.sarif }
+name: LicenseGuard
+description: >-
+  Deployment-context-aware license compliance scan — fails the build on
+  license obligations your deployment context actually triggers.
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  path:
+    description: Directory to scan
+    default: "."
+  context-file:
+    description: Path to context.yaml describing how you deploy
+    default: "context.yaml"
+  fail-on:
+    description: "Findings at or above this severity fail the job: critical|warning|unknown|info|never"
+    default: "critical"
+  strict:
+    description: Also fail (exit 2) when any scanner was skipped or degraded
+    default: "false"
+  format:
+    description: "Output format: terminal|json|cyclonedx|sarif"
+    default: "terminal"
+  output:
+    description: File to write the report to (required for sarif upload)
+    default: ""
+  version:
+    description: LicenseGuard version to install (PyPI requirement spec)
+    default: "licenseguard"
+
+runs:
+  using: composite
+  steps:
+    - name: Install LicenseGuard
+      shell: bash
+      run: pipx install "${{ inputs.version }}" || pip install --user "${{ inputs.version }}"
+
+    - name: Scan
+      shell: bash
+      run: |
+        ARGS=(scan codebase "${{ inputs.path }}" --context "${{ inputs.context-file }}" --fail-on "${{ inputs.fail-on }}" --format "${{ inputs.format }}")
+        if [ -n "${{ inputs.output }}" ]; then ARGS+=(--output "${{ inputs.output }}"); fi
+        if [ "${{ inputs.strict }}" = "true" ]; then ARGS+=(--strict); fi
+        licenseguard "${ARGS[@]}"

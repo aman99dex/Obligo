@@ -10,3 +10,6 @@ htmlcov/
 !templates/*.html
 context*.yaml
 !templates/context.yaml.j2
+.DS_Store
+dist/
+.hypothesis/

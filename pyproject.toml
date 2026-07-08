@@ -1,7 +1,38 @@
 [project]
 name = "licenseguard"
-version = "0.3.0"
+dynamic = ["version"]
 description = "Deployment-context-aware license compliance scanner"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Aman Kumar Gupta" },
+]
+keywords = [
+    "license",
+    "compliance",
+    "sbom",
+    "spdx",
+    "copyleft",
+    "gpl",
+    "dependency-scanning",
+    "open-source",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Legal Industry",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Security",
+    "Typing :: Typed",
+]
 requires-python = ">=3.10"
 dependencies = [
     "typer>=0.12",
@@ -9,14 +40,28 @@ dependencies = [
     "pyyaml>=6.0",
     "rich>=13.7",
     "jinja2>=3.1",
-    "paramiko>=3.4",
+    # TOML lockfile parsing (poetry.lock, uv.lock, Cargo.lock) — stdlib
+    # tomllib exists from 3.11.
+    "tomli>=2.0; python_version < '3.11'",
 ]
 
+# [project.urls] deliberately absent until the repository has a public
+# remote — wrong links on a PyPI page are worse than none. Add Homepage/
+# Changelog entries when publishing.
+
 [project.optional-dependencies]
+# SSH remote scanning pulls in paramiko's native cffi/cryptography chain —
+# kept out of the default install so `pipx install licenseguard` stays
+# lightweight on the minimal/air-gapped environments the tool targets.
+ssh = [
+    "paramiko>=3.4",
+]
 dev = [
     "pytest>=8.0",
     "pytest-cov",
     "hypothesis>=6.100",
+    "ruff>=0.4",
+    "paramiko>=3.4",
 ]
 
 [project.scripts]
@@ -26,5 +71,24 @@ licenseguard = "licenseguard.cli:app"
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.hatch.version]
+path = "licenseguard/__init__.py"
+
 [tool.hatch.build.targets.wheel]
 packages = ["licenseguard"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = [
+    "E501",  # long lines in rule messages/comments are deliberate prose
+]
+
+[tool.ruff.lint.per-file-ignores]
+# B008 (function call in argument default) and B904 (raise-from in except)
+# are Typer's own idioms: options ARE typer.Option() defaults, and
+# typer.Exit is control flow, not an error to chain.
+"licenseguard/cli.py" = ["B008", "B904"]

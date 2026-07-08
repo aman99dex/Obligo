@@ -1,24 +1,35 @@
 """
 Remote SSH scanning: connects to a live server (directly, or via a bastion
-two-hop) and enumerates what's actually running — Docker containers (scanned
-via the same syft-backed scan_docker_image used for local Docker scans),
-system packages (dpkg/rpm), and any package.json manifests found outside
+two-hop) and enumerates what's actually running — Docker containers, system
+packages (dpkg/rpm), and any package.json manifests found outside
 node_modules. Runs entirely read-only commands over the SSH session; nothing
 is ever written to the remote host.
+
+Container-image caveat: the SSH session only ENUMERATES images; the actual
+scan pulls each image ref with the LOCAL syft (scan_docker_image). Images
+that exist only in the remote Docker daemon, or in registries this machine
+can't reach, are reported as explicit per-image "NOT scanned" warnings on
+the SBOM rather than scanned remotely.
 """
+
+from __future__ import annotations
 
 import json
 import logging
+import shlex
 import stat
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-import paramiko
+try:
+    import paramiko
+except ImportError:  # pragma: no cover - exercised only on [ssh]-less installs
+    paramiko = None  # type: ignore[assignment]
 
-from licenseguard.errors import LicenseGuardError
 from licenseguard.core.license_normalize import normalize
 from licenseguard.core.sbom import SBOM, Package
+from licenseguard.errors import LicenseGuardError
 from licenseguard.scanner.docker_image import scan_docker_image
 
 logger = logging.getLogger(__name__)
@@ -31,6 +42,10 @@ class SSHEndpoint:
     port: int = 22
     key_path: str | None = None
     password: str | None = None
+    # Opt-in escape hatch only: silently trusting whatever key the server
+    # presents (the old AutoAddPolicy default) lets a MITM on the network
+    # path harvest the SSH password or hijack the session.
+    accept_unknown_hostkeys: bool = False
 
 
 def parse_ssh_target(value: str) -> tuple[str, str]:
@@ -52,12 +67,48 @@ def check_key_permissions(key_path: str) -> None:
         )
 
 
+def _require_paramiko() -> None:
+    # paramiko lives in the [ssh] extra: its cffi/cryptography native chain
+    # is a real install burden on the minimal environments the rest of the
+    # tool runs in, and only this scanner needs it.
+    if paramiko is None:
+        raise LicenseGuardError(
+            "SSH scanning requires paramiko, which is not installed. "
+            "Install it with: pip install 'licenseguard[ssh]'"
+        )
+
+
+def _prepare_client(endpoint: SSHEndpoint) -> paramiko.SSHClient:
+    """Host-key verification against system + user known_hosts by default.
+    Unknown keys are rejected (MITM protection) unless the endpoint
+    explicitly opted into accept_unknown_hostkeys."""
+    client = paramiko.SSHClient()
+    client.load_system_host_keys()
+    user_known_hosts = Path.home() / ".ssh" / "known_hosts"
+    if user_known_hosts.exists():
+        client.load_host_keys(str(user_known_hosts))
+    if endpoint.accept_unknown_hostkeys:
+        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    else:
+        client.set_missing_host_key_policy(paramiko.RejectPolicy())
+    return client
+
+
+def _unknown_hostkey_error(endpoint: SSHEndpoint, exc: Exception) -> LicenseGuardError:
+    return LicenseGuardError(
+        f"Host key verification failed for {endpoint.host}: {exc}. Add the host "
+        f"to your known_hosts first (e.g. `ssh-keyscan -p {endpoint.port} "
+        f"{endpoint.host} >> ~/.ssh/known_hosts` after verifying the fingerprint "
+        "out-of-band), or re-run with --insecure-accept-hostkeys to trust it "
+        "blindly (vulnerable to MITM)."
+    )
+
+
 def _connect(endpoint: SSHEndpoint) -> paramiko.SSHClient:
     if endpoint.key_path:
         check_key_permissions(endpoint.key_path)
 
-    client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    client = _prepare_client(endpoint)
     try:
         client.connect(
             endpoint.host,
@@ -71,6 +122,12 @@ def _connect(endpoint: SSHEndpoint) -> paramiko.SSHClient:
         raise LicenseGuardError(
             f"Permission denied connecting to {endpoint.username}@{endpoint.host}. "
             "Check your key path/permissions or password."
+        ) from exc
+    except paramiko.SSHException as exc:
+        if "not found in known_hosts" in str(exc):
+            raise _unknown_hostkey_error(endpoint, exc) from exc
+        raise LicenseGuardError(
+            f"SSH error connecting to {endpoint.host}:{endpoint.port} — {exc}"
         ) from exc
     except (TimeoutError, OSError) as exc:
         raise LicenseGuardError(
@@ -99,8 +156,7 @@ def _connect_via_bastion(bastion: SSHEndpoint, target: SSHEndpoint) -> paramiko.
     if target.key_path:
         check_key_permissions(target.key_path)
 
-    target_client = paramiko.SSHClient()
-    target_client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    target_client = _prepare_client(target)
     try:
         target_client.connect(
             target.host,
@@ -115,6 +171,13 @@ def _connect_via_bastion(bastion: SSHEndpoint, target: SSHEndpoint) -> paramiko.
         raise LicenseGuardError(
             f"Connected to bastion at {bastion.host}, but permission was denied "
             f"connecting to {target.username}@{target.host}."
+        ) from exc
+    except paramiko.SSHException as exc:
+        if "not found in known_hosts" in str(exc):
+            raise _unknown_hostkey_error(target, exc) from exc
+        raise LicenseGuardError(
+            f"Connected to bastion at {bastion.host}, but could not reach "
+            f"{target.host}:{target.port} — {exc}"
         ) from exc
     except Exception as exc:
         raise LicenseGuardError(
@@ -154,7 +217,7 @@ class DockerSkipped(Exception):
 def _docker_images(client: paramiko.SSHClient, username: str) -> list[str]:
     stdout, stderr = _run_with_stderr(client, "docker ps -q")
 
-    if "command not found" in stderr or "not found" in stderr and "docker" in stderr:
+    if "command not found" in stderr or ("not found" in stderr and "docker" in stderr):
         return []
 
     if "permission denied" in stderr.lower():
@@ -227,7 +290,10 @@ def _remote_package_json_files(client: paramiko.SSHClient) -> list[Package]:
     )
     packages = []
     for path in [p.strip() for p in find_output.splitlines() if p.strip()]:
-        content = _run(client, f"cat '{path}' 2>/dev/null")
+        # shlex.quote, not naive f-string quoting: a filename on a
+        # compromised/untrusted remote host containing a single quote would
+        # otherwise inject a command into this SSH shell.
+        content = _run(client, f"cat {shlex.quote(path)} 2>/dev/null")
         try:
             data = json.loads(content)
         except json.JSONDecodeError:
@@ -275,13 +341,16 @@ def scan_ssh(
     bastion_key_path: str | None = None,
     bastion_password: str | None = None,
     target_key_path: str | None = None,
+    accept_unknown_hostkeys: bool = False,
 ) -> SBOM:
+    _require_paramiko()
     target = SSHEndpoint(
         host=host,
         username=username,
         port=port,
         key_path=target_key_path or key_path,
         password=password,
+        accept_unknown_hostkeys=accept_unknown_hostkeys,
     )
 
     if bastion_host:
@@ -291,6 +360,7 @@ def scan_ssh(
             port=bastion_port,
             key_path=key_path,
             password=bastion_password,
+            accept_unknown_hostkeys=accept_unknown_hostkeys,
         )
         client = _connect_via_bastion(bastion, target)
         scan_target = f"{username}@{host} (via bastion {bastion.username}@{bastion_host})"
@@ -313,10 +383,20 @@ def scan_ssh(
             image_refs = []
 
         for image_ref in image_refs:
+            # Images are scanned by pulling them with the LOCAL syft, not on
+            # the remote host — an image that exists only in the remote
+            # Docker daemon (locally built, never pushed) or in a registry
+            # this machine can't reach is unreachable, and must be reported
+            # as a loud per-image gap, not a silently smaller package list.
             try:
                 docker_sbom = scan_docker_image(image_ref)
             except LicenseGuardError as exc:
-                warnings.append(f"Could not scan container image {image_ref}: {exc}")
+                warnings.append(
+                    f"Container image {image_ref} (running on {scan_target}) was "
+                    f"NOT scanned: {exc} — remote images are pulled and scanned "
+                    "with the local syft, so this machine needs registry access "
+                    "to the image. Findings for this host are INCOMPLETE."
+                )
                 continue
             packages.extend(docker_sbom.packages)
     finally:

@@ -1,3 +1,23 @@
+# Copyleft rules model two distinct trigger paths per license:
+#
+# 1. Distributing a MODIFIED version with proprietary source — the
+#    unambiguous violation (critical).
+# 2. Distributing the package AT ALL (deployment_model distributed/embedded)
+#    with proprietary source — GPL obligations trigger on conveying the
+#    work, modified or not: you must provide/offer corresponding source for
+#    the GPL components you ship, and if your application links or combines
+#    with the package as one program, the combined work must be GPL. Whether
+#    linking creates a combined work cannot be determined from package
+#    metadata (static vs dynamic vs separate process), so this path is a
+#    warning demanding manual review, not an automatic critical. Before this
+#    condition existed, a proprietary app shipping an UNMODIFIED GPL library
+#    scanned completely clean — the single most common real-world GPL
+#    exposure.
+#
+# The `you_distribute_modified_version: false` guard on path 2 keeps the two
+# from double-firing for the same package (the per-package effective context
+# in evaluator.py resolves which one applies).
+
 - id: GPL-2.0
   name: "GNU General Public License v2.0"
   risk_tier: copyleft
@@ -15,6 +35,25 @@
         Either open-source your modifications under GPL-2.0, avoid distributing
         the modified version, or replace this dependency with a permissively
         licensed alternative.
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+        you_distribute_modified_version: false
+      severity: warning
+      message: >
+        GPL-2.0-licensed code ships inside your distributed proprietary
+        application. GPL obligations trigger on distribution even for
+        unmodified packages: you must provide (or offer) this package's
+        corresponding source, and if your application links or combines with
+        it as one program, the combined work must be licensed under GPL-2.0
+        as a whole. Linking cannot be determined from package metadata —
+        manual review needed.
+      remediation: >
+        Provide the package's corresponding source alongside your
+        distribution and review how your application combines with it
+        (static/dynamic linking, single binary, or separate process). If it
+        forms one combined work, either license your application under
+        GPL-2.0 or replace this dependency.
   references: ["https://spdx.org/licenses/GPL-2.0-only.html"]
 
 - id: GPL-3.0
@@ -34,6 +73,25 @@
         Either open-source your modifications under GPL-3.0, avoid distributing
         the modified version, or replace this dependency with a permissively
         licensed alternative.
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+        you_distribute_modified_version: false
+      severity: warning
+      message: >
+        GPL-3.0-licensed code ships inside your distributed proprietary
+        application. GPL obligations trigger on distribution even for
+        unmodified packages: you must provide (or offer) this package's
+        corresponding source, and if your application links or combines with
+        it as one program, the combined work must be licensed under GPL-3.0
+        as a whole. Linking cannot be determined from package metadata —
+        manual review needed.
+      remediation: >
+        Provide the package's corresponding source alongside your
+        distribution and review how your application combines with it
+        (static/dynamic linking, single binary, or separate process). If it
+        forms one combined work, either license your application under
+        GPL-3.0 or replace this dependency.
   references: ["https://spdx.org/licenses/GPL-3.0-only.html"]
 
 - id: AGPL-3.0
@@ -52,6 +110,37 @@
       remediation: >
         Open-source the service's source code under AGPL-3.0, or replace this
         dependency with a non-network-copyleft alternative.
+    - condition:
+        source_is_proprietary: true
+        you_distribute_modified_version: true
+      severity: critical
+      message: >
+        AGPL-3.0 requires source disclosure for distributed modified versions
+        (everything GPL-3.0 requires, plus the network trigger). You
+        distribute a modified version of this package while keeping your own
+        source proprietary — this is an AGPL-3.0 violation.
+      remediation: >
+        Either open-source your modifications under AGPL-3.0, avoid
+        distributing the modified version, or replace this dependency with a
+        permissively licensed alternative.
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+        you_distribute_modified_version: false
+      severity: warning
+      message: >
+        AGPL-3.0-licensed code ships inside your distributed proprietary
+        application. AGPL obligations trigger on distribution even for
+        unmodified packages: you must provide (or offer) this package's
+        corresponding source, and if your application links or combines with
+        it as one program, the combined work must be licensed under AGPL-3.0
+        as a whole. Linking cannot be determined from package metadata —
+        manual review needed.
+      remediation: >
+        Provide the package's corresponding source alongside your
+        distribution and review how your application combines with it. If it
+        forms one combined work, either license your application under
+        AGPL-3.0 or replace this dependency.
   references: ["https://spdx.org/licenses/AGPL-3.0-only.html"]
 
 - id: LGPL-2.1
@@ -71,6 +160,22 @@
         Confirm whether this library is dynamically or statically linked. If
         statically linked, either open-source your modifications or switch to
         dynamic linking.
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+        you_distribute_modified_version: false
+      severity: info
+      message: >
+        LGPL-2.1-licensed library distributed inside a proprietary
+        application. Unmodified LGPL dependencies are permitted, but you must
+        still provide the library's source (or a written offer), preserve its
+        license notices, and — if statically linked — allow users to relink
+        against a modified library (§6). Manual review of linking and notice
+        compliance recommended.
+      remediation: >
+        Ship the library's source or a written offer with your distribution,
+        keep its notices intact, and prefer dynamic linking so §6 relinking
+        is automatically satisfied.
   references: ["https://spdx.org/licenses/LGPL-2.1-only.html"]
 
 - id: LGPL-3.0
@@ -90,6 +195,22 @@
         Confirm whether this library is dynamically or statically linked. If
         statically linked, either open-source your modifications or switch to
         dynamic linking.
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+        you_distribute_modified_version: false
+      severity: info
+      message: >
+        LGPL-3.0-licensed library distributed inside a proprietary
+        application. Unmodified LGPL dependencies are permitted, but you must
+        still provide the library's source (or a written offer), preserve its
+        license notices, and — if statically linked — allow users to relink
+        against a modified library (§4). Manual review of linking and notice
+        compliance recommended.
+      remediation: >
+        Ship the library's source or a written offer with your distribution,
+        keep its notices intact, and prefer dynamic linking so §4 relinking
+        is automatically satisfied.
   references: ["https://spdx.org/licenses/LGPL-3.0-only.html"]
 
 - id: MPL-2.0
@@ -108,3 +229,265 @@
         Disclose the source of any MPL-licensed files you modified; no
         obligation applies to your own separate source files.
   references: ["https://spdx.org/licenses/MPL-2.0.html"]
+
+- id: LGPL-2.0
+  name: "GNU Library General Public License v2.0"
+  risk_tier: copyleft
+  package_patterns: []
+  violations:
+    - condition:
+        source_is_proprietary: true
+        you_distribute_modified_version: true
+      severity: warning
+      message: >
+        LGPL-2.0 only requires source disclosure if this library is statically
+        linked into your proprietary application. Static linking cannot be
+        detected from package metadata alone — manual review needed.
+      remediation: >
+        Confirm whether this library is dynamically or statically linked. If
+        statically linked, either open-source your modifications or switch to
+        dynamic linking.
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+        you_distribute_modified_version: false
+      severity: info
+      message: >
+        LGPL-2.0-licensed library distributed inside a proprietary
+        application. Unmodified LGPL dependencies are permitted, but you must
+        still provide the library's source (or a written offer) and preserve
+        its license notices. Manual review of linking and notice compliance
+        recommended.
+      remediation: >
+        Ship the library's source or a written offer with your distribution,
+        keep its notices intact, and prefer dynamic linking.
+  references: ["https://spdx.org/licenses/LGPL-2.0-only.html"]
+
+- id: MPL-1.1
+  name: "Mozilla Public License 1.1"
+  risk_tier: copyleft
+  package_patterns: []
+  violations:
+    - condition:
+        you_distribute_modified_version: true
+      severity: info
+      message: >
+        MPL-1.1 is file-level copyleft: only files you modify within this
+        package must be disclosed, not your entire codebase. Manual review of
+        which files were modified is required. Note MPL-1.1 (unlike 2.0) is
+        GPL-incompatible without a dual-license grant.
+      remediation: >
+        Disclose the source of any MPL-licensed files you modified; no
+        obligation applies to your own separate source files.
+  references: ["https://spdx.org/licenses/MPL-1.1.html"]
+
+- id: EPL-1.0
+  name: "Eclipse Public License 1.0"
+  risk_tier: copyleft
+  package_patterns: []
+  violations:
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+        you_distribute_modified_version: true
+      severity: warning
+      message: >
+        EPL-1.0 is module-level copyleft: distributing a modified version
+        requires disclosing the modified module's source. Whether your
+        changes constitute a "module" of the original work needs manual
+        review. EPL-1.0 is GPL-incompatible.
+      remediation: >
+        Disclose the source of modified EPL modules, or keep modifications
+        unshipped. Your own separate modules that merely link are not
+        affected.
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+        you_distribute_modified_version: false
+      severity: info
+      message: >
+        EPL-1.0-licensed code distributed inside a proprietary application.
+        Unmodified use is permitted, but you must make the EPL code's source
+        available to recipients and preserve notices.
+      remediation: >
+        Point recipients at the EPL package's source (or ship it) and keep
+        its notices intact.
+  references: ["https://spdx.org/licenses/EPL-1.0.html"]
+
+- id: EPL-2.0
+  name: "Eclipse Public License 2.0"
+  risk_tier: copyleft
+  package_patterns: []
+  violations:
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+        you_distribute_modified_version: true
+      severity: warning
+      message: >
+        EPL-2.0 is module-level copyleft: distributing a modified version
+        requires disclosing the modified module's source. Whether your
+        changes constitute a "module" of the original work needs manual
+        review.
+      remediation: >
+        Disclose the source of modified EPL modules, or keep modifications
+        unshipped. Your own separate modules that merely link are not
+        affected.
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+        you_distribute_modified_version: false
+      severity: info
+      message: >
+        EPL-2.0-licensed code distributed inside a proprietary application.
+        Unmodified use is permitted, but you must make the EPL code's source
+        available to recipients and preserve notices.
+      remediation: >
+        Point recipients at the EPL package's source (or ship it) and keep
+        its notices intact.
+  references: ["https://spdx.org/licenses/EPL-2.0.html"]
+
+- id: CDDL-1.0
+  name: "Common Development and Distribution License 1.0"
+  risk_tier: copyleft
+  package_patterns: []
+  violations:
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+        you_distribute_modified_version: true
+      severity: warning
+      message: >
+        CDDL-1.0 is file-level copyleft: files you modify must be released
+        under CDDL when distributed. Manual review of which files were
+        modified is required. CDDL is GPL-incompatible.
+      remediation: >
+        Disclose the source of modified CDDL files; your own separate files
+        are unaffected.
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+        you_distribute_modified_version: false
+      severity: info
+      message: >
+        CDDL-1.0-licensed code distributed inside a proprietary application.
+        Unmodified use is permitted with source availability and notice
+        preservation for the CDDL files themselves.
+      remediation: >
+        Make the CDDL package's source available to recipients and keep its
+        notices intact.
+  references: ["https://spdx.org/licenses/CDDL-1.0.html"]
+
+- id: EUPL-1.2
+  name: "European Union Public Licence 1.2"
+  risk_tier: copyleft
+  package_patterns: []
+  violations:
+    - condition:
+        source_is_proprietary: true
+        you_distribute_modified_version: true
+      severity: critical
+      message: >
+        EUPL-1.2 requires source disclosure for distributed modified
+        versions (with a compatibility list allowing relicensing to GPL/
+        AGPL/others). You distribute a modified version while keeping your
+        source proprietary.
+      remediation: >
+        Open-source your modifications under EUPL-1.2 or a compatible
+        license, or replace this dependency.
+    - condition:
+        users_interact_over_network: true
+        source_is_proprietary: true
+      severity: warning
+      message: >
+        EUPL-1.2 defines "distribution" to include providing the software as
+        a network service (SaaS) — an AGPL-style trigger. Users interact
+        with this software over a network while your source stays
+        proprietary; whether your service "communicates" the covered work
+        needs manual review.
+      remediation: >
+        Review whether your service distributes the EUPL work under the
+        licence's network-use definition; if so, provide source or replace
+        the dependency.
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+        you_distribute_modified_version: false
+      severity: warning
+      message: >
+        EUPL-1.2-licensed code ships inside your distributed proprietary
+        application. Distribution obligations (source availability for the
+        covered work, copyleft over derivative works) apply even unmodified;
+        whether your application is a derivative work needs manual review.
+      remediation: >
+        Provide the package's source alongside your distribution and review
+        how your application combines with it.
+  references: ["https://spdx.org/licenses/EUPL-1.2.html"]
+
+- id: MS-RL
+  name: "Microsoft Reciprocal License"
+  risk_tier: copyleft
+  package_patterns: []
+  violations:
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+      severity: warning
+      message: >
+        MS-RL is file-level reciprocal: any file containing MS-RL code that
+        you distribute must ship with source under MS-RL, modified or not.
+        Manual review of which shipped files contain MS-RL code is required.
+      remediation: >
+        Provide source for files containing MS-RL code, or isolate the MS-RL
+        dependency so no shipped file of yours contains its code.
+  references: ["https://spdx.org/licenses/MS-RL.html"]
+
+- id: OSL-3.0
+  name: "Open Software License 3.0"
+  risk_tier: copyleft
+  package_patterns: []
+  violations:
+    - condition:
+        source_is_proprietary: true
+        you_distribute_modified_version: true
+      severity: critical
+      message: >
+        OSL-3.0 requires derivative works to be licensed under OSL-3.0 with
+        source provided. You distribute a modified version while keeping
+        your source proprietary.
+      remediation: >
+        Open-source your modifications under OSL-3.0 or replace this
+        dependency.
+    - condition:
+        users_interact_over_network: true
+        source_is_proprietary: true
+      severity: critical
+      message: >
+        OSL-3.0 §5 ("External Deployment") treats network use as
+        distribution — an AGPL-style trigger. Users interact with this
+        software over a network while your source stays proprietary.
+      remediation: >
+        Open-source the derivative work under OSL-3.0 or replace this
+        dependency with a non-network-copyleft alternative.
+  references: ["https://spdx.org/licenses/OSL-3.0.html"]
+
+- id: CC-BY-SA-4.0
+  name: "Creative Commons Attribution-ShareAlike 4.0"
+  risk_tier: copyleft
+  package_patterns: []
+  violations:
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+        you_distribute_modified_version: true
+      severity: warning
+      message: >
+        CC-BY-SA-4.0 requires adaptations to be shared under the same
+        licence. Distributing a modified version of this (usually
+        content/data, not code — CC licences are not designed for software)
+        requires ShareAlike compliance. Manual review needed.
+      remediation: >
+        License your adaptation of the CC-BY-SA material under CC-BY-SA, or
+        replace the asset. If this is code, ask the author for a proper
+        software licence.
+  references: ["https://spdx.org/licenses/CC-BY-SA-4.0.html"]

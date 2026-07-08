@@ -80,6 +80,13 @@
   package_exclude_patterns:
     - "*/hashicorp/consul/api"
     - "*/hashicorp/consul/api/*"
+  # Bare names like "consul"/"vault" collide with same-named client
+  # libraries on npm/pip (npm's `consul` is an MIT client, not the BSL-1.1
+  # server). Name matching only applies where the actual HashiCorp products
+  # show up: Go module paths, OS/binary packages, and docker artifacts.
+  # A package on any ecosystem that *declares* BSL-1.1 still matches by
+  # license id regardless of this scoping.
+  ecosystems: [go, os, docker]
   violations:
     - condition:
         you_compete_with_vendor: true
@@ -101,6 +108,10 @@
   # rule below. Keeping it here too would fire two conflicting critical
   # findings for the same real-world image.
   package_patterns: ["mongodb", "mongo"]
+  # npm's `mongodb` (the Node driver) and pip's `pymongo` are Apache-2.0
+  # client libraries — only the server binary/OS package is SSPL. Declared
+  # SSPL-1.0 license strings still match by id on any ecosystem.
+  ecosystems: [os, docker]
   violations:
     - condition:
         deployment_model: saas
@@ -122,6 +133,10 @@
   name: "Redis Source Available License v2 / Server Side Public License v1 (Redis 7.4+)"
   risk_tier: commercial
   package_patterns: ["redis", "redis-server", "redis-stack*"]
+  # npm's `redis` and pip's `redis` are MIT-licensed client libraries — the
+  # RSAL/SSPL restriction is on the server binary, which surfaces as an
+  # os/binary or docker artifact.
+  ecosystems: [os, docker]
   violations:
     - condition:
         deployment_model: saas
@@ -160,6 +175,9 @@
   name: "Elastic License 2.0"
   risk_tier: commercial
   package_patterns: ["elasticsearch", "kibana"]
+  # npm's/pip's `elasticsearch` are Apache-2.0 client libraries; the
+  # Elastic-2.0 restriction is on the server distribution itself.
+  ecosystems: [os, docker]
   violations:
     - condition:
         deployment_model: saas
@@ -182,3 +200,71 @@
         Purchase an Elastic commercial license, or migrate to a non-Elastic
         alternative (e.g. OpenSearch).
   references: ["https://www.elastic.co/licensing/elastic-license"]
+
+- id: CC-BY-NC-4.0
+  name: "Creative Commons Attribution-NonCommercial 4.0"
+  risk_tier: commercial
+  package_patterns: []
+  violations:
+    - condition:
+        customers_pay: true
+      severity: critical
+      message: >
+        CC-BY-NC-4.0 prohibits commercial use. Your customers pay for a
+        product that includes this material — that is commercial use under
+        the licence, regardless of deployment model.
+      remediation: >
+        Obtain a commercial licence from the rights holder, or replace the
+        NC-licensed material.
+    - condition:
+        deployment_model: [distributed, embedded, saas]
+        customers_pay: false
+      severity: warning
+      message: >
+        CC-BY-NC-4.0 prohibits commercial use, and "commercial" reaches
+        beyond direct sales (ad-supported services and business-internal use
+        have both been litigated). Manual review of whether your use is
+        non-commercial is needed.
+      remediation: >
+        Confirm your use is genuinely non-commercial or obtain a commercial
+        licence from the rights holder.
+  references: ["https://spdx.org/licenses/CC-BY-NC-4.0.html"]
+
+- id: PolyForm-Noncommercial-1.0.0
+  name: "PolyForm Noncommercial License 1.0.0"
+  risk_tier: commercial
+  package_patterns: []
+  violations:
+    - condition:
+        customers_pay: true
+      severity: critical
+      message: >
+        PolyForm Noncommercial permits only noncommercial use. Your
+        customers pay for a product built on this software.
+      remediation: >
+        Purchase a commercial license from the vendor or replace this
+        dependency.
+  references: ["https://polyformproject.org/licenses/noncommercial/1.0.0/"]
+
+# Not commercial-restricted in the usual sense, but famously non-free: the
+# "shall be used for Good, not Evil" clause makes it unusable for
+# organizations that need unrestricted use rights (Debian, FSF, and OSI all
+# reject it). Flagged as a warning so legal can make the call.
+- id: JSON
+  name: "JSON License"
+  risk_tier: commercial
+  package_patterns: []
+  violations:
+    - condition:
+        deployment_model: [distributed, embedded, saas]
+      severity: warning
+      message: >
+        The JSON License's "The Software shall be used for Good, not Evil"
+        clause is a use restriction — Debian, the FSF, and the OSI all
+        classify the license as non-free because of it. Many organizations'
+        legal teams refuse it outright.
+      remediation: >
+        Replace with a clone under a standard license (most JSON-license
+        packages have MIT-licensed re-implementations), or get legal
+        sign-off.
+  references: ["https://spdx.org/licenses/JSON.html"]

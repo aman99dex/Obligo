@@ -141,10 +141,13 @@ time. Current files: `safe.yaml` (MIT, Apache-2.0, BSD, ISC, ... —
 `violations: []`), `copyleft.yaml` (GPL/AGPL/LGPL/MPL, one rule per license
 covering the severity spectrum from CRITICAL whole-codebase disclosure to
 INFO file-level), `commercial.yaml` (SUL-1.0, BSL-1.1, SSPL-1.0, Elastic-2.0,
-Commons-Clause — deployment-topology-gated restrictions, the category no
-other scanner models), `no_license.yaml` (see above), and `custom.yaml`
-(wizard-generated, kept separate from the hand-curated files above so it's
-visually obvious which rules were authored interactively).
+Commons-Clause, CC-BY-NC, PolyForm-Noncommercial, JSON — deployment-
+topology-gated restrictions, the category no other scanner models), and
+`no_license.yaml` (see above). Wizard-generated rules live OUTSIDE the
+package in `~/.licenseguard/rules/custom.yaml` (loader.USER_RULES_DIR) and
+are layered over the built-ins on load — site-packages may be read-only and
+is wiped on upgrade. A policy file's `rules_dir` layers a third tier on top
+(same id = override, new id = append).
 
 ### Adding a rule without writing YAML
 
@@ -218,7 +221,7 @@ corresponding to one rule-trigger concept: `customers_pay`,
   fixed question set can't express.
 - **Known limitations**: `licenseguard/limitations.py`'s `KNOWN_LIMITATIONS`
   list is mirrored into README.md's "Known limitations" section (parity
-  enforced by `grep -c '^\*\*' README.md == len(KNOWN_LIMITATIONS)`) and
+  enforced by `tests/test_license_db.py::test_readme_limitations_mirror_limitations_py`) and
   surfaced in every scan's terminal banner, the HTML footer, and JSON
   output. Update both when a limitation is fixed or a new one is found —
   this list is what keeps a clean scan from reading as false certainty.

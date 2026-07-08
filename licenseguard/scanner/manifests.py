@@ -15,20 +15,44 @@ worth surfacing loudly — and still raises `LicenseGuardError`.
 
 import json
 import logging
+import os
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
-from licenseguard.errors import LicenseGuardError
 from licenseguard.core.license_normalize import normalize
 from licenseguard.core.sbom import Package
+from licenseguard.errors import LicenseGuardError
 
 logger = logging.getLogger(__name__)
 
+# go-licenses triggers a Go build (module downloads over the network), cargo/
+# composer/license_finder can all reach out too — without a ceiling, a hung
+# tool freezes a CI job forever with no diagnostic.
+_TOOL_TIMEOUT_SECONDS = int(os.environ.get("LICENSEGUARD_TOOL_TIMEOUT", "300"))
 
-def _run_tool(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+
+def _run_tool(
+    cmd: list[str], cwd: Path, timeout: int | None = None
+) -> subprocess.CompletedProcess:
+    # Timeouts and missing binaries come back as synthetic non-zero
+    # CompletedProcess results (124/127, shell convention) instead of
+    # exceptions, so every scanner's existing warn-and-skip path handles
+    # them — a shutil.which() pre-check can still race a `cargo` shim whose
+    # underlying binary is absent.
+    timeout = timeout or _TOOL_TIMEOUT_SECONDS
+    try:
+        return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(
+            cmd,
+            returncode=124,
+            stdout="",
+            stderr=f"timed out after {timeout}s (override with LICENSEGUARD_TOOL_TIMEOUT)",
+        )
+    except FileNotFoundError as exc:
+        return subprocess.CompletedProcess(cmd, returncode=127, stdout="", stderr=str(exc))
 
 
 def scan_npm(project_path: Path) -> list[Package]:
@@ -57,11 +81,22 @@ def scan_npm(project_path: Path) -> list[Package]:
         )
         return []
 
-    data = json.loads(result.stdout or "{}")
+    try:
+        data = json.loads(result.stdout or "{}")
+    except json.JSONDecodeError:
+        logger.warning(
+            "license-checker returned non-JSON output in %s — skipping npm scan",
+            project_path,
+        )
+        return []
     packages = []
     for key, info in data.items():
-        name, _, version = key.rpartition("@")
-        name = name or key
+        name, sep, version = key.rpartition("@")
+        if not sep or not name:
+            # No "@version" suffix ("pkg"), or a scoped package with no
+            # version ("@scope/pkg") where the leading @ was the only match —
+            # either way the whole key is the name and there is no version.
+            name, version = key, None
         raw_license = info.get("licenses")
         if isinstance(raw_license, list):
             raw_license = " OR ".join(raw_license)
@@ -128,17 +163,21 @@ def scan_pip(project_path: Path) -> list[Package]:
         logger.warning("pip-licenses not found on PATH — skipping pip scan")
         return []
 
-    cmd = ["pip-licenses", "--format=json", "--with-urls"]
     target_python = _target_python(project_path)
-    if target_python:
-        cmd += ["--python", target_python]
-    else:
+    if target_python is None:
+        # Falling back to the current interpreter would report LicenseGuard's
+        # OWN dependencies as if they were the target project's — a plausible-
+        # looking but entirely wrong result. Skipping loudly is the only
+        # honest option.
         logger.warning(
-            "No .venv found in %s — pip-licenses will inspect the current "
-            "interpreter's environment instead, which may not reflect this "
-            "project's actual dependencies.",
+            "No project environment found in %s (looked for .venv/, venv/, and "
+            "a poetry env) — skipping pip scan rather than inspecting "
+            "LicenseGuard's own interpreter. Install the project's dependencies "
+            "into a local venv and re-scan.",
             project_path,
         )
+        return []
+    cmd = ["pip-licenses", "--format=json", "--with-urls", "--python", target_python]
 
     result = _run_tool(cmd, project_path)
     if result.returncode != 0:
@@ -149,7 +188,14 @@ def scan_pip(project_path: Path) -> list[Package]:
         )
         return []
 
-    data = json.loads(result.stdout or "[]")
+    try:
+        data = json.loads(result.stdout or "[]")
+    except json.JSONDecodeError:
+        logger.warning(
+            "pip-licenses returned non-JSON output in %s — skipping pip scan",
+            project_path,
+        )
+        return []
     packages = []
     for entry in data:
         raw_license = entry.get("License")
@@ -223,8 +269,16 @@ def scan_cargo(project_path: Path) -> list[Package]:
         )
         return []
 
+    try:
+        data = json.loads(result.stdout or "[]")
+    except json.JSONDecodeError:
+        logger.warning(
+            "cargo license returned non-JSON output in %s — skipping cargo scan",
+            project_path,
+        )
+        return []
     packages = []
-    for entry in json.loads(result.stdout or "[]"):
+    for entry in data:
         raw_license = entry.get("license")
         packages.append(
             Package(

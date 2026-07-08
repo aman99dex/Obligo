@@ -84,7 +84,8 @@ def record_scan(
         run_id = str(uuid.uuid4())
         counts = {"critical": 0, "warning": 0, "info": 0, "unknown": 0}
         for f in findings:
-            counts[f.severity] += 1
+            if f.severity in counts:
+                counts[f.severity] += 1
 
         conn.execute(
             "INSERT INTO scan_runs "

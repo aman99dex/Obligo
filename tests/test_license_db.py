@@ -114,3 +114,20 @@ def test_context_matches_operator_lte():
 def test_context_matches_missing_field_returns_false():
     ctx = make_context()
     assert context_matches(ctx, {"no_such_field": True}) is False
+
+
+def test_readme_limitations_mirror_limitations_py():
+    # SYSTEM_DESIGN.md claims README↔limitations.py parity is "enforced";
+    # until this test it was a manual grep. Every limitation summary must
+    # appear verbatim as a bold entry in README's Known limitations section.
+    from pathlib import Path
+
+    from licenseguard.limitations import KNOWN_LIMITATIONS
+
+    readme = Path(__file__).parent.parent / "README.md"
+    text = readme.read_text(encoding="utf-8")
+    for lim in KNOWN_LIMITATIONS:
+        assert f"**{lim.summary}.**" in text, (
+            f"Limitation '{lim.id}' ({lim.summary!r}) is missing from README.md — "
+            "regenerate the Known limitations section from limitations.py"
+        )

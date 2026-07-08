@@ -10,8 +10,8 @@ from jinja2 import Environment, FileSystemLoader
 
 from licenseguard.core.context import Context
 from licenseguard.core.evaluator import Finding
-from licenseguard.limitations import KNOWN_LIMITATIONS
 from licenseguard.core.sbom import SBOM
+from licenseguard.limitations import KNOWN_LIMITATIONS
 
 _TEMPLATES_DIR = Path(__file__).parent / "templates"
 

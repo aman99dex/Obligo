@@ -1,0 +1,17 @@
+# Consume from other repos' .pre-commit-config.yaml:
+#
+#   repos:
+#     - repo: <this repo's URL>
+#       rev: v0.5.0
+#       hooks:
+#         - id: licenseguard
+- id: licenseguard
+  name: LicenseGuard license compliance scan
+  description: Deployment-context-aware license scan of the repository
+  entry: licenseguard scan codebase .
+  language: python
+  pass_filenames: false
+  # Only re-run when dependency manifests/lockfiles change — a full scan on
+  # every commit would be needless friction.
+  files: >-
+    (^|/)(package(-lock)?\.json|yarn\.lock|pnpm-lock\.yaml|requirements[^/]*\.txt|pyproject\.toml|poetry\.lock|uv\.lock|setup\.py|go\.(mod|sum)|Cargo\.(toml|lock)|Gemfile(\.lock)?|composer\.(json|lock)|packages\.config|.*\.csproj)$

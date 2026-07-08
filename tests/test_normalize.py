@@ -31,15 +31,32 @@ from licenseguard.core.license_normalize import normalize
         ("GPL-3.0+", "GPL-3.0"),
         ("LGPL-2.1+", "LGPL-2.1"),
         ("GPLv2+", "GPL-2.0"),
-        # SPDX "WITH <exception>" clauses.
+        # SPDX "WITH <exception>" clauses — allowlisted loosening exceptions
+        # drop to the base license.
         ("Apache-2.0 WITH LLVM-exception", "Apache-2.0"),
         ("GPL-2.0-only WITH Classpath-exception-2.0", "GPL-2.0"),
+        # A WITH clause inside an OR must not swallow the alternative.
+        ("GPL-2.0-only WITH Classpath-exception-2.0 OR MIT", "GPL-2.0 OR MIT"),
+        # Commons Clause is a RESTRICTIVE WITH rider — dropping it would
+        # silently convert a no-sale license into plain Apache-2.0.
+        ("Apache-2.0 WITH Commons-Clause", "Apache-2.0 AND Commons-Clause"),
+        ("Apache 2.0 with Commons Clause", "Apache-2.0 AND Commons-Clause"),
+        # SPDX AND means all licenses apply — must stay distinguishable from OR.
+        ("MIT AND GPL-2.0", "MIT AND GPL-2.0"),
+        ("(MIT AND Apache-2.0)", "MIT AND Apache-2.0"),
         # Parenthesized SPDX expressions (common on Rust-derived/WASM npm packages).
         ("(MIT OR Apache-2.0)", "MIT OR Apache-2.0"),
     ],
 )
 def test_normalize_common_aliases(raw, expected):
     assert normalize(raw) == expected
+
+
+def test_normalize_unknown_with_exception_is_not_silently_dropped():
+    # An exception we can't classify as loosening must NOT resolve to the
+    # bare base license — that's exactly how "Apache-2.0 WITH Commons-Clause"
+    # style restrictions get laundered into safe findings.
+    assert normalize("GPL-2.0 WITH Some-Unknown-Exception") == "UNRECOGNIZED-LICENSE"
 
 
 @pytest.mark.parametrize("raw", ["SEE LICENSE IN LICENSE.md", "Custom"])
@@ -83,3 +100,37 @@ def test_normalize_dual_license_agpl_text_is_flagged_not_missed(raw):
     # A free-text dual/commercial description must still surface AGPL-3.0 —
     # missing this would be a false negative on a real, restrictive license.
     assert normalize(raw) == "AGPL-3.0"
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        # 0.5.0 rules-DB expansion aliases.
+        ("Eclipse Public License 2.0 (EPL-2.0)", "EPL-2.0"),
+        ("Eclipse Public License - v 1.0", "EPL-1.0"),
+        ("CDDL-1.1", "CDDL-1.0"),
+        ("European Union Public Licence 1.2 (EUPL 1.2)", "EUPL-1.2"),
+        ("MS-RL", "MS-RL"),
+        ("MS-PL", "MS-PL"),
+        ("Open Software License 3.0 (OSL-3.0)", "OSL-3.0"),
+        ("LGPL-2.0-or-later", "LGPL-2.0"),
+        ("Mozilla Public License 1.1 (MPL 1.1)", "MPL-1.1"),
+        ("zlib/libpng License", "Zlib"),
+        ("Artistic License", "Artistic-2.0"),
+        ("WTFPL", "WTFPL"),
+        ("SIL Open Font License 1.1 (OFL-1.1)", "OFL-1.1"),
+        ("CC BY 4.0", "CC-BY-4.0"),
+        ("CC BY-SA 4.0", "CC-BY-SA-4.0"),
+        ("CC BY-NC 4.0", "CC-BY-NC-4.0"),
+        ("X11", "MIT"),
+        ("The JSON License", "JSON"),
+        # Boost vs Business Source disambiguation: exact id goes to Boost,
+        # bare abbreviation stays with the riskier Business Source reading.
+        ("BSL-1.0", "BSL-1.0"),
+        ("Boost Software License 1.0 (BSL-1.0)", "BSL-1.0"),
+        ("BSL", "BSL-1.1"),
+        ("BSL-1.1", "BSL-1.1"),
+    ],
+)
+def test_normalize_expanded_rules_db_aliases(raw, expected):
+    assert normalize(raw) == expected

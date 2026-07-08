@@ -66,7 +66,17 @@ def test_scan_npm_soft_fails_on_tool_execution_error(tmp_path, monkeypatch):
     assert scan_npm(tmp_path) == []
 
 
+def _fake_project_venv(tmp_path):
+    # scan_pip refuses to run without a project environment (falling back to
+    # the current interpreter would report LicenseGuard's own deps) — give
+    # the fixture project one.
+    python = tmp_path / ".venv" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.touch()
+
+
 def test_scan_pip_parses_realistic_pip_licenses_output(tmp_path, monkeypatch):
+    _fake_project_venv(tmp_path)
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/pip-licenses")
     fake_output = json.dumps(
         [
@@ -85,9 +95,23 @@ def test_scan_pip_parses_realistic_pip_licenses_output(tmp_path, monkeypatch):
 
 
 def test_scan_pip_soft_fails_on_tool_execution_error(tmp_path, monkeypatch):
+    _fake_project_venv(tmp_path)
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/pip-licenses")
     monkeypatch.setattr(subprocess, "run", _fake_run("", returncode=1))
 
+    assert scan_pip(tmp_path) == []
+
+
+def test_scan_pip_skips_rather_than_scanning_own_interpreter(tmp_path, monkeypatch):
+    # No project venv anywhere: the scan must skip loudly, never fall back
+    # to inspecting the interpreter LicenseGuard itself runs in (which would
+    # report LicenseGuard's own dependencies as the target project's).
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/pip-licenses")
+
+    def _explode(*args, **kwargs):
+        raise AssertionError("pip-licenses must not be invoked without a project env")
+
+    monkeypatch.setattr(subprocess, "run", _explode)
     assert scan_pip(tmp_path) == []
 
 
@@ -256,3 +280,70 @@ def test_scan_nuget_parses_dotnet_project_licenses_output(tmp_path, monkeypatch)
     assert packages["Newtonsoft.Json"].license_id == "MIT"
     assert packages["SomeLib"].raw_license == "https://opensource.org/licenses/Apache-2.0"
     assert all(p.ecosystem == "nuget" for p in packages.values())
+
+
+def test_scan_npm_survives_non_json_tool_output(tmp_path, monkeypatch):
+    # A deprecation banner or funding notice interleaved on stdout must
+    # degrade to a skipped scan, not crash the whole codebase scan.
+    (tmp_path / "package.json").write_text(json.dumps({"name": "x", "version": "1.0.0"}))
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/license-checker")
+    monkeypatch.setattr(subprocess, "run", _fake_run("npm WARN deprecated foo\n{not json"))
+
+    assert scan_npm(tmp_path) == []
+
+
+def test_scan_npm_scoped_package_key_without_version(tmp_path, monkeypatch):
+    # "@scope/pkg" with no "@version" suffix: rpartition splits on the
+    # LEADING @, which used to yield the garbage version "scope/pkg".
+    (tmp_path / "package.json").write_text(json.dumps({"name": "x", "version": "1.0.0"}))
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/license-checker")
+    fake_output = json.dumps({"@org/unversioned": {"licenses": "MIT"}})
+    monkeypatch.setattr(subprocess, "run", _fake_run(fake_output))
+
+    packages = {p.name: p for p in scan_npm(tmp_path)}
+    assert "@org/unversioned" in packages
+    assert packages["@org/unversioned"].version is None
+
+
+def test_run_tool_timeout_degrades_to_nonzero_exit(tmp_path, monkeypatch):
+    # A hung external tool must come back as a synthetic non-zero result so
+    # every scanner's warn-and-skip path handles it — not hang CI forever.
+    from licenseguard.scanner.manifests import _run_tool
+
+    def hang(cmd, **kwargs):
+        raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout", 300))
+
+    monkeypatch.setattr(subprocess, "run", hang)
+    result = _run_tool(["go-licenses", "csv", "./..."], tmp_path)
+    assert result.returncode == 124
+    assert "timed out" in result.stderr
+
+
+def test_run_tool_missing_binary_degrades_to_nonzero_exit(tmp_path, monkeypatch):
+    # shutil.which() can race a shim whose underlying binary is absent
+    # (cargo-license present, cargo itself missing).
+    def missing(cmd, **kwargs):
+        raise FileNotFoundError(f"No such file or directory: {cmd[0]!r}")
+
+    from licenseguard.scanner.manifests import _run_tool
+
+    monkeypatch.setattr(subprocess, "run", missing)
+    result = _run_tool(["cargo", "license", "--json"], tmp_path)
+    assert result.returncode == 127
+
+
+def test_scan_codebase_records_skipped_scanners_in_sbom_warnings(tmp_path, monkeypatch):
+    # The core "silent no-op scan" fix: a pip manifest with no pip-licenses
+    # installed must surface machine-readably on the SBOM, not just as a
+    # log line — otherwise JSON/CI consumers see an incomplete scan as clean.
+    # The pinned requirements.txt doubles as a lockfile, so the static
+    # fallback still reports the package (license unresolved offline).
+    from licenseguard.scanner.codebase import scan_codebase
+
+    (tmp_path / "requirements.txt").write_text("requests==2.31.0\n")
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+
+    sbom = scan_codebase(tmp_path, online=False)
+    assert [p.name for p in sbom.packages] == ["requests"]
+    assert any("pip" in w and "skipping" in w for w in sbom.warnings)
+    assert any("fell back to requirements.txt" in w for w in sbom.warnings)

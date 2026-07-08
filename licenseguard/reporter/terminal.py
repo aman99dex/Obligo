@@ -1,7 +1,8 @@
 """Renders findings to a Rich terminal table (`render_terminal`, the CLI's
 default output) or a JSON payload (`render_json`, for `--format json`/CI
-pipelines). Both share the exit-code convention: 1 if any CRITICAL finding
-exists, 0 otherwise."""
+pipelines). Both share the exit-code convention: 1 if any finding at or
+above the policy's fail_on threshold exists (default: critical), 0
+otherwise."""
 
 import json
 
@@ -9,14 +10,22 @@ from rich.console import Console
 from rich.table import Table
 
 from licenseguard.core.evaluator import Finding
-from licenseguard.limitations import KNOWN_LIMITATIONS
 from licenseguard.core.severity import SEVERITY_LABEL, SEVERITY_ORDER, SEVERITY_STYLE
+from licenseguard.limitations import KNOWN_LIMITATIONS
+from licenseguard.policy import FailOn, WaivedFinding, exit_code_for
 
 
-def render_json(findings: list[Finding], warnings: list[str] | None = None) -> str:
+def render_json(
+    findings: list[Finding],
+    warnings: list[str] | None = None,
+    waived: list[WaivedFinding] | None = None,
+) -> str:
     payload = {
         "findings": [f.model_dump() for f in findings],
         "warnings": warnings or [],
+        # Waived findings stay in the payload — a suppression must be
+        # auditable, not a silent hole in the report.
+        "waived": [w.model_dump(mode="json") for w in (waived or [])],
         "known_limitations": [lim.model_dump() for lim in KNOWN_LIMITATIONS],
     }
     return json.dumps(payload, indent=2)
@@ -27,6 +36,8 @@ def render_terminal(
     scan_target: str,
     quiet: bool = False,
     console: Console | None = None,
+    fail_on: FailOn = "critical",
+    waived: list[WaivedFinding] | None = None,
 ) -> int:
     console = console or Console()
     critical = [f for f in findings if f.severity == "critical"]
@@ -59,13 +70,23 @@ def render_terminal(
         else:
             console.print("[bold green]No findings — all packages are safe or unknown-clean.[/bold green]")
 
+        for w in waived or []:
+            expiry = f", expires {w.expires}" if w.expires else ""
+            console.print(
+                f"[dim]WAIVED {w.severity.upper()} {w.rule_id} for "
+                f"{', '.join(w.packages)} — {w.reason}{expiry}[/dim]"
+            )
+
     summary = (
         f"{len(critical)} critical, {len(warning)} warning, "
         f"{len(info)} info, {len(unknown)} unknown"
     )
-    if critical:
-        console.print(f"\n[bold red]{summary} — exit 1[/bold red]")
+    if waived:
+        summary += f" ({len(waived)} waived)"
+    exit_code = exit_code_for(findings, fail_on)
+    if exit_code:
+        console.print(f"\n[bold red]{summary} — exit {exit_code} (fail-on: {fail_on})[/bold red]")
     else:
         console.print(f"\n[bold green]{summary} — exit 0[/bold green]")
 
-    return 1 if critical else 0
+    return exit_code

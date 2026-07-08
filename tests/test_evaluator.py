@@ -185,11 +185,41 @@ def test_sspl_saas_proprietary_network_is_critical(rules):
 
 def test_redis_managed_service_is_critical_even_with_no_license_string(rules):
     # syft reports empty licenses[] for the compiled redis binary — this
-    # rule must still catch it via package-name matching alone.
+    # rule must still catch it via package-name matching alone. The binary
+    # surfaces as ecosystem "os" (syft's binary/apk/deb types).
     ctx = make_context(deployment_model="saas", you_offer_as_managed_service=True)
-    sbom = make_sbom(pkg("redis", "unknown"))
+    sbom = make_sbom(pkg("redis", "unknown", ecosystem="os"))
     findings = evaluate(sbom, ctx, rules)
     assert any(f.severity == "critical" and f.rule_id == "RSALv2-OR-SSPLv1" for f in findings)
+
+
+def test_redis_npm_client_library_is_not_flagged_as_the_server(rules):
+    # npm's `redis` package is the MIT-licensed Node client, not the
+    # RSAL/SSPL server — the name pattern must not cross ecosystems.
+    ctx = make_context(deployment_model="saas", you_offer_as_managed_service=True)
+    sbom = make_sbom(pkg("redis", "MIT", ecosystem="npm"))
+    findings = evaluate(sbom, ctx, rules)
+    assert all(f.rule_id != "RSALv2-OR-SSPLv1" for f in findings)
+
+
+def test_npm_consul_client_is_not_swept_into_bsl(rules):
+    # npm's `consul` is an MIT client library for Consul, not HashiCorp's
+    # BSL-1.1 server — previously a false critical under a competing context.
+    ctx = make_context(you_compete_with_vendor=True)
+    sbom = make_sbom(pkg("consul", "MIT", ecosystem="npm"))
+    findings = evaluate(sbom, ctx, rules)
+    assert all(f.rule_id != "BSL-1.1" for f in findings)
+
+
+def test_declared_bsl_license_string_matches_rule_regardless_of_name(rules):
+    # A package that DECLARES BSL-1.1 must reach the BSL rule even though
+    # its name matches no package_pattern — historically name-scoped rules
+    # were unreachable by license string and this degraded to info-level
+    # "uncatalogued".
+    ctx = make_context(you_compete_with_vendor=True)
+    sbom = make_sbom(pkg("some-random-fork", "BSL-1.1", ecosystem="pip"))
+    findings = evaluate(sbom, ctx, rules)
+    assert any(f.severity == "critical" and f.rule_id == "BSL-1.1" for f in findings)
 
 
 def test_redis_internal_use_is_safe(rules):
@@ -350,22 +380,26 @@ def test_mixed_ecosystem_sbom_only_flags_appropriately(rules):
     )
     findings = evaluate(sbom, ctx, rules)
     critical_rule_ids = {f.rule_id for f in findings if f.severity == "critical"}
-    # n8n (explicitly listed) and the non-OS GPL lib (old global behavior
-    # unaffected) both fire; the two unlisted OS packages do not.
+    # n8n is explicitly listed in modified_packages, so SUL fires. When
+    # modified_packages is set it is authoritative for EVERY ecosystem:
+    # neither the unlisted npm GPL lib nor the OS packages count as
+    # modified, so no modified-distribution critical fires for them — they
+    # get the unmodified-distribution warning instead (still distributed
+    # proprietary GPL code).
     assert "SUL-1.0" in critical_rule_ids
-    assert "GPL-2.0" in critical_rule_ids
-    gpl2_finding = next(f for f in findings if f.rule_id == "GPL-2.0" and f.severity == "critical")
-    assert "busybox" not in gpl2_finding.affected_packages
-    assert "some-other-lib" in gpl2_finding.affected_packages
-    assert "GPL-3.0" not in critical_rule_ids  # bash (os, unlisted) suppressed
+    assert "GPL-2.0" not in critical_rule_ids
+    assert "GPL-3.0" not in critical_rule_ids
+    gpl2_warning = next(f for f in findings if f.rule_id == "GPL-2.0" and f.severity == "warning")
+    assert "some-other-lib" in gpl2_warning.affected_packages
+    assert "busybox" in gpl2_warning.affected_packages
 
 
-def test_compound_license_id_triggers_the_restrictive_components_rule(rules):
-    # "MIT OR GPL-2.0" is what normalize() produces for a real dual-licensed
-    # package. Before the find_rules_for_package fix, this compound string
-    # matched no rule at all (rule.id == license_id was always False) and
-    # silently degraded to an info-level "uncatalogued" finding, hiding the
-    # real GPL-2.0 copyleft exposure.
+def test_compound_or_license_with_clean_branch_downgrades_to_warning(rules):
+    # "MIT OR GPL-2.0" is a genuine SPDX choice: the user may elect MIT and
+    # owe nothing under GPL. A full-severity critical here is a false
+    # positive — but the obligation must stay VISIBLE (as a warning) because
+    # "; "/" / " strings are ambiguous between choice and Debian-style
+    # per-file aggregates.
     ctx = make_context(
         deployment_model="distributed",
         source_is_proprietary=True,
@@ -375,8 +409,56 @@ def test_compound_license_id_triggers_the_restrictive_components_rule(rules):
     findings = evaluate(sbom, ctx, rules)
     gpl2 = next((f for f in findings if f.rule_id == "GPL-2.0"), None)
     assert gpl2 is not None
-    assert gpl2.severity == "critical"
+    assert gpl2.severity == "warning"
+    assert "Dual-licensed" in gpl2.message
+    assert "MIT" in gpl2.message
     assert "dual-licensed-lib" in gpl2.affected_packages
+
+
+def test_compound_or_license_with_no_clean_branch_fires_full_severity(rules):
+    # "GPL-2.0 OR GPL-3.0" — every branch violates under a distributed
+    # modified proprietary context, so there is nothing to elect and the
+    # finding keeps its real severity.
+    ctx = make_context(
+        deployment_model="distributed",
+        source_is_proprietary=True,
+        you_distribute_modified_version=True,
+    )
+    sbom = make_sbom(pkg("gpl-either-way-lib", "GPL-2.0 OR GPL-3.0"))
+    findings = evaluate(sbom, ctx, rules)
+    assert any(f.rule_id == "GPL-2.0" and f.severity == "critical" for f in findings)
+    assert any(f.rule_id == "GPL-3.0" and f.severity == "critical" for f in findings)
+
+
+def test_and_license_fires_full_severity_despite_safe_component(rules):
+    # "MIT AND GPL-2.0" means BOTH licenses apply — the MIT half is not an
+    # electable escape hatch and must not downgrade the GPL obligation.
+    ctx = make_context(
+        deployment_model="distributed",
+        source_is_proprietary=True,
+        you_distribute_modified_version=True,
+    )
+    sbom = make_sbom(pkg("mixed-and-lib", "MIT AND GPL-2.0"))
+    findings = evaluate(sbom, ctx, rules)
+    gpl2 = next((f for f in findings if f.rule_id == "GPL-2.0"), None)
+    assert gpl2 is not None
+    assert gpl2.severity == "critical"
+
+
+def test_or_branch_with_uncatalogued_license_is_not_provably_clean(rules):
+    # "GPL-2.0 OR SomeObscureLicense" — the alternative branch is not in the
+    # rules DB, so it can't be elected as provably clean and the GPL finding
+    # keeps full severity.
+    ctx = make_context(
+        deployment_model="distributed",
+        source_is_proprietary=True,
+        you_distribute_modified_version=True,
+    )
+    sbom = make_sbom(pkg("murky-dual-lib", "GPL-2.0 OR Fair-1.0"))
+    findings = evaluate(sbom, ctx, rules)
+    gpl2 = next((f for f in findings if f.rule_id == "GPL-2.0"), None)
+    assert gpl2 is not None
+    assert gpl2.severity == "critical"
 
 
 def test_compound_license_id_with_all_safe_components_stays_safe(rules):
@@ -384,6 +466,79 @@ def test_compound_license_id_with_all_safe_components_stays_safe(rules):
     sbom = make_sbom(pkg("mit-or-apache-lib", "MIT OR Apache-2.0"))
     findings = evaluate(sbom, ctx, rules)
     assert all(f.severity != "critical" for f in findings)
+
+
+def test_unmodified_gpl_in_distributed_proprietary_app_warns(rules):
+    # The single most common real-world GPL exposure: shipping a proprietary
+    # app that includes an UNMODIFIED GPL library. Previously scanned
+    # completely clean; must now surface as a warning demanding linking review.
+    ctx = make_context(deployment_model="distributed", source_is_proprietary=True)
+    sbom = make_sbom(pkg("some-gpl-lib", "GPL-3.0"))
+    findings = evaluate(sbom, ctx, rules)
+    gpl3 = next((f for f in findings if f.rule_id == "GPL-3.0"), None)
+    assert gpl3 is not None
+    assert gpl3.severity == "warning"
+
+
+def test_unmodified_gpl_internal_or_saas_stays_clean(rules):
+    # The distribution trigger is distribution: internal and saas deployments
+    # of unmodified GPL code owe nothing (AGPL network trigger aside).
+    for model in ("internal", "saas"):
+        ctx = make_context(deployment_model=model, source_is_proprietary=True)
+        sbom = make_sbom(pkg("some-gpl-lib", "GPL-3.0"))
+        assert evaluate(sbom, ctx, rules) == [], model
+
+
+def test_agpl_modified_distribution_is_critical(rules):
+    # AGPL previously only had the network trigger — distributing a modified
+    # version with proprietary source is at least as serious under AGPL as
+    # under GPL and must fire critical.
+    ctx = make_context(
+        deployment_model="distributed",
+        source_is_proprietary=True,
+        you_distribute_modified_version=True,
+    )
+    sbom = make_sbom(pkg("some-agpl-lib", "AGPL-3.0"))
+    findings = evaluate(sbom, ctx, rules)
+    assert any(f.rule_id == "AGPL-3.0" and f.severity == "critical" for f in findings)
+
+
+def test_unmodified_lgpl_distribution_is_info_not_silent(rules):
+    ctx = make_context(deployment_model="distributed", source_is_proprietary=True)
+    sbom = make_sbom(pkg("some-lgpl-lib", "LGPL-2.1"))
+    findings = evaluate(sbom, ctx, rules)
+    lgpl = next((f for f in findings if f.rule_id == "LGPL-2.1"), None)
+    assert lgpl is not None
+    assert lgpl.severity == "info"
+
+
+def test_finding_carries_declared_license_distinct_from_rule_id(rules):
+    # The redis binary reports no license at all; the RSAL rule fires by
+    # name. The finding must record what the package actually declared so
+    # the report doesn't present the rule id as the package's license.
+    ctx = make_context(deployment_model="saas", you_offer_as_managed_service=True)
+    sbom = make_sbom(pkg("redis", "NO-LICENSE-FOUND", ecosystem="os"))
+    findings = evaluate(sbom, ctx, rules)
+    rsal = next(f for f in findings if f.rule_id == "RSALv2-OR-SSPLv1")
+    assert "NO-LICENSE-FOUND" in rsal.declared_licenses
+
+
+def test_apache_with_commons_clause_fires_commercial_critical(rules):
+    # End-to-end: raw "Apache-2.0 WITH Commons-Clause" normalizes to
+    # "Apache-2.0 AND Commons-Clause" and the Commons-Clause rule fires —
+    # previously the WITH handler dropped the rider and this scanned as
+    # plain safe Apache-2.0.
+    ctx = make_context(deployment_model="saas", customers_pay=True)
+    package = Package(
+        name="restricted-lib",
+        version="1.0.0",
+        raw_license="Apache-2.0 WITH Commons-Clause",
+        license_id="",
+        ecosystem="npm",
+        source="test",
+    )
+    findings = evaluate(make_sbom(package), ctx, rules)
+    assert any(f.rule_id == "Commons-Clause" and f.severity == "critical" for f in findings)
 
 
 def test_findings_sorted_critical_first(rules):

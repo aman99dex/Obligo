@@ -9,14 +9,15 @@ applies to them (see _effective_context in core/evaluator.py).
 
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
 from datetime import datetime, timezone
 
-from licenseguard.errors import LicenseGuardError
 from licenseguard.core.license_normalize import normalize
 from licenseguard.core.sbom import SBOM, Package
+from licenseguard.errors import LicenseGuardError
 
 logger = logging.getLogger(__name__)
 
@@ -71,18 +72,34 @@ def scan_docker_image(image_ref: str) -> SBOM:
     if registry:
         logger.warning(auth_instructions(image_ref, registry))
 
-    result = subprocess.run(
-        ["syft", image_ref, "-o", "json"],
-        capture_output=True,
-        text=True,
-    )
+    # syft may pull a multi-GB image from a slow or unreachable registry —
+    # without a ceiling that blocks a CI job indefinitely.
+    timeout = int(os.environ.get("LICENSEGUARD_SYFT_TIMEOUT", "600"))
+    try:
+        result = subprocess.run(
+            ["syft", image_ref, "-o", "json"],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise LicenseGuardError(
+            f"syft timed out after {timeout}s scanning {image_ref} "
+            "(override with LICENSEGUARD_SYFT_TIMEOUT)"
+        ) from exc
     if result.returncode != 0:
         hint = f"\n\n{auth_instructions(image_ref, registry)}" if registry else ""
         raise LicenseGuardError(
             f"syft failed to scan {image_ref}:\n{result.stderr.strip()}{hint}"
         )
 
-    data = json.loads(result.stdout or "{}")
+    try:
+        data = json.loads(result.stdout or "{}")
+    except json.JSONDecodeError as exc:
+        raise LicenseGuardError(
+            f"syft produced unparseable JSON for {image_ref} ({exc}) — "
+            "cannot report a package list for this image"
+        ) from exc
     packages = []
     for artifact in data.get("artifacts", []):
         raw_licenses = artifact.get("licenses", [])

@@ -7,6 +7,8 @@ that has none and says so — this list exists to travel with the tool into
 the hands of users who never read the README.
 """
 
+from collections import Counter
+
 from pydantic import BaseModel
 
 
@@ -16,18 +18,35 @@ class Limitation(BaseModel):
     detail: str
 
 
+def _rules_db_size() -> str:
+    # Counted from the actual rules DB at import time — a hardcoded count
+    # here drifted out of sync with the YAML within two releases, which is
+    # a bad look for the transparency feature specifically.
+    try:
+        from licenseguard.license_db.loader import load_rules
+
+        tiers = Counter(rule.risk_tier for rule in load_rules())
+        return (
+            f"{tiers.get('safe', 0)} safe licenses, {tiers.get('copyleft', 0)} copyleft, "
+            f"{tiers.get('commercial', 0)} commercial families"
+        )
+    except Exception:
+        return "a few dozen license families"
+
+
 KNOWN_LIMITATIONS: list[Limitation] = [
     Limitation(
         id="global-context-flag",
         summary="Modification tracking is opt-in per package for OS packages",
         detail=(
-            "`modified_packages` (0.2.0+) scopes `you_distribute_modified_version` "
-            "to specific packages instead of applying it globally — OS-level packages "
-            "default to 'not modified' unless explicitly listed. The remaining edge "
-            "case runs the other direction: forgetting to list a package you did "
-            "modify now silently under-reports for that one package instead of "
-            "over-reporting. Double-check `modified_packages` covers everything you "
-            "actually changed."
+            "When `modified_packages` is set it is authoritative for every ecosystem: "
+            "only listed packages count as modified. When it is NOT set, "
+            "`you_distribute_modified_version` still applies globally to all non-OS "
+            "packages (OS-level packages always default to 'not modified' unless "
+            "listed). The remaining edge case: forgetting to list a package you did "
+            "modify silently under-reports it as merely 'distributed unmodified' "
+            "(a warning, not the modified-distribution critical). Double-check "
+            "`modified_packages` covers everything you actually changed."
         ),
     ),
     Limitation(
@@ -51,18 +70,16 @@ KNOWN_LIMITATIONS: list[Limitation] = [
         id="multi-license-and-vs-or",
         summary="Multi-license findings can't distinguish 'pick one' from 'all apply'",
         detail=(
-            "Some packages declare multiple licenses covering *different files* "
-            "within the same package (a Debian packaging convention — e.g. "
-            "`libwmf`'s copyright file lists AGPL-3, GD, ISC, and LGPL-2 as covering "
-            "different components), while others offer a genuine choice between "
-            "licenses (e.g. `MIT OR Apache-2.0`). LicenseGuard evaluates every "
-            "component of a compound license against the rules database "
-            "independently and reports whichever ones trigger a finding — this "
-            "correctly catches real obligations either way (previously the compound "
-            "string matched no rule at all and silently degraded to an 'uncatalogued' "
-            "info finding). What's still missing: a finding's message can't say "
-            "whether the license applies unconditionally (Debian aggregate) or only "
-            "if you didn't choose the other option (genuine dual license)."
+            "SPDX `OR` (choice) and `AND` (all apply) are now evaluated with their "
+            "real semantics: an `AND` component always fires at full severity, and "
+            "an `OR` violation is downgraded to a warning when a provably clean "
+            "alternative branch exists (you can elect the clean license instead). "
+            "The residual ambiguity: strings joined with `; ` or ` / ` — and "
+            "Debian-style copyright aggregates where each license covers "
+            "*different files* (e.g. `libwmf` listing AGPL-3, GD, ISC, LGPL-2) — "
+            "are treated as a choice (`OR`). For a per-file aggregate that guess is "
+            "wrong and the downgraded warning should really be a critical; the "
+            "finding message says so explicitly, but the severity can't."
         ),
     ),
     Limitation(
@@ -100,7 +117,7 @@ KNOWN_LIMITATIONS: list[Limitation] = [
         id="rules-db-not-exhaustive",
         summary="Rules database is a minimum viable set, not exhaustive",
         detail=(
-            "8 safe licenses, 5 copyleft, 6 commercial families. Real-world scans "
+            f"{_rules_db_size()}. Real-world scans "
             'will surface "uncatalogued license" INFO findings for legitimate-but-'
             "unmodeled licenses — intentional (never silently clean), but noise "
             "scales with codebase diversity."
@@ -116,6 +133,21 @@ KNOWN_LIMITATIONS: list[Limitation] = [
             "`scan codebase` silently skips ecosystems it doesn't recognize rather "
             "than erroring, so a Dart-heavy monorepo could return a suspiciously "
             "clean result."
+        ),
+    ),
+    Limitation(
+        id="lockfile-fallback-is-static",
+        summary="Lockfile fallback trusts the lockfile and the registry",
+        detail=(
+            "When the installed environment a scanner needs is missing, the "
+            "ecosystem's lockfile is parsed instead and licenses come from the "
+            "public registry (or composer.lock directly). This can't see "
+            "anything an actual install would add or change (postinstall "
+            "scripts, environment-specific resolution), skips requirements.txt "
+            "lines that aren't exact `==` pins, and inherits whatever license "
+            "metadata the registry has — which for PyPI in particular is "
+            "sometimes stale or free-text. Registry-unresolvable packages "
+            "surface as unknown-severity findings, never as clean."
         ),
     ),
     Limitation(
@@ -157,15 +189,6 @@ KNOWN_LIMITATIONS: list[Limitation] = [
             "Its dependency tree is too large to vendor; the bundle's manifest "
             "documents this and tells you to `pip download` it separately if the "
             "target environment needs the --deep pass."
-        ),
-    ),
-    Limitation(
-        id="no-sbom-export",
-        summary="No SBOM standard export",
-        detail=(
-            "Findings and packages are LicenseGuard's own JSON shape, not SPDX or "
-            "CycloneDX, so results can't be fed directly into Dependency-Track or "
-            "other SBOM tooling without a conversion step."
         ),
     ),
     Limitation(

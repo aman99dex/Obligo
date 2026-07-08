@@ -19,6 +19,7 @@ name fails loudly at startup instead of silently never triggering.
 """
 
 import fnmatch
+import re
 import types
 import typing
 from pathlib import Path
@@ -28,12 +29,14 @@ import yaml
 from pydantic import BaseModel, Field, ValidationError
 
 from licenseguard.core.context import Context
+from licenseguard.core.sbom import Package
 from licenseguard.errors import LicenseGuardError
 
 _RULES_DIR = Path(__file__).parent / "rules"
 _OPERATORS = {"lte", "lt", "gte", "gt", "eq", "ne"}
 _NUMERIC_TYPES = (int, float)
 _MISSING = object()
+_VALID_ECOSYSTEMS = set(typing.get_args(Package.model_fields["ecosystem"].annotation))
 
 
 def _is_numeric_type(field_type) -> bool:
@@ -72,6 +75,14 @@ class LicenseRule(BaseModel):
     # MPL-2.0, not consul's own BSL-1.1, but a glob broad enough to catch
     # consul's own internal subpackages also catches it).
     package_exclude_patterns: list[str] = Field(default_factory=list)
+    # Restricts package_patterns matching to these ecosystems (empty = all).
+    # License-id matching is never ecosystem-scoped — a package *declaring*
+    # this license is subject to it regardless of where it came from. This
+    # exists because bare-name patterns ("consul", "redis", "vault") collide
+    # with same-named client libraries on npm/pip that ship under permissive
+    # licenses (npm's `redis` is MIT, npm's `consul` is a client, not the
+    # BSL-1.1 server).
+    ecosystems: list[str] = Field(default_factory=list)
     violations: list[Violation] = Field(default_factory=list)
     references: list[str] = Field(default_factory=list)
 
@@ -175,8 +186,55 @@ def _validate_condition(condition: dict, rule_id: str) -> None:
                 )
 
 
-def load_rules(rules_dir: Path | None = None) -> list[LicenseRule]:
-    rules_dir = rules_dir or _RULES_DIR
+def _validate_ecosystems(rule: LicenseRule) -> None:
+    if rule.ecosystems and not rule.package_patterns:
+        raise LicenseGuardError(
+            f"Rule '{rule.id}' sets `ecosystems` but has no `package_patterns` — "
+            "ecosystem scoping only applies to name-pattern matching"
+        )
+    for eco in rule.ecosystems:
+        if eco not in _VALID_ECOSYSTEMS:
+            raise LicenseGuardError(
+                f"Rule '{rule.id}' references unknown ecosystem '{eco}' "
+                f"(valid: {sorted(_VALID_ECOSYSTEMS)})"
+            )
+
+
+# User-authored rules (the `db add` wizard writes here) — layered over the
+# built-in DB on every load so they survive package upgrades and work on
+# read-only installs, unlike the old scheme of writing into site-packages.
+USER_RULES_DIR = Path.home() / ".licenseguard" / "rules"
+
+
+def load_rules(
+    rules_dir: Path | None = None,
+    extra_dirs: list[Path] | None = None,
+) -> list[LicenseRule]:
+    """Loads the built-in rules (or `rules_dir` instead), then LAYERS the
+    user rules dir (~/.licenseguard/rules, only when loading the default DB
+    — an explicit `rules_dir` stays fully isolated for tests/tools) and any
+    `extra_dirs` (policy `rules_dir`) over them: same-id rules override, new
+    ids are appended. Within a single directory a duplicate id is still an
+    error — layering is for overriding across tiers, not for accidental
+    copies side by side."""
+    rules = _load_rules_dir(rules_dir or _RULES_DIR)
+    layered: list[Path] = []
+    if rules_dir is None and USER_RULES_DIR.is_dir():
+        layered.append(USER_RULES_DIR)
+    layered.extend(extra_dirs or [])
+
+    index = {rule.id: i for i, rule in enumerate(rules)}
+    for extra_dir in layered:
+        for override in _load_rules_dir(extra_dir):
+            if override.id in index:
+                rules[index[override.id]] = override
+            else:
+                index[override.id] = len(rules)
+                rules.append(override)
+    return rules
+
+
+def _load_rules_dir(rules_dir: Path) -> list[LicenseRule]:
     rules: list[LicenseRule] = []
     seen_ids: set[str] = set()
 
@@ -197,6 +255,7 @@ def load_rules(rules_dir: Path | None = None) -> list[LicenseRule]:
                     f"Duplicate license rule id '{rule.id}' found in {yaml_path}"
                 )
             seen_ids.add(rule.id)
+            _validate_ecosystems(rule)
             for violation in rule.violations:
                 _validate_condition(violation.condition, rule.id)
                 for tier in violation.tiers:
@@ -213,27 +272,51 @@ def find_rule_by_id(rules: list[LicenseRule], license_id: str) -> LicenseRule | 
     return None
 
 
+def rule_matches_package_name(
+    rule: LicenseRule, package_name: str, ecosystem: str | None = None
+) -> bool:
+    """Name-pattern match, honoring the rule's ecosystem scoping. Passing
+    ecosystem=None (unknown provenance) skips the scoping check — better a
+    reviewable false positive than an invisible false negative."""
+    if not rule.package_patterns:
+        return False
+    if rule.ecosystems and ecosystem is not None and ecosystem not in rule.ecosystems:
+        return False
+    if not any(fnmatch.fnmatch(package_name, pat) for pat in rule.package_patterns):
+        return False
+    return not any(fnmatch.fnmatch(package_name, pat) for pat in rule.package_exclude_patterns)
+
+
+def split_license_components(license_id: str) -> list[str]:
+    """Flatten a normalized compound expression ("A OR B", "A AND B") into
+    its component license ids."""
+    return [part for part in re.split(r" OR | AND ", license_id) if part]
+
+
 def find_rules_for_package(
-    rules: list[LicenseRule], package_name: str, license_id: str
+    rules: list[LicenseRule],
+    package_name: str,
+    license_id: str,
+    ecosystem: str | None = None,
 ) -> list[LicenseRule]:
-    # normalize() joins multi-license declarations with " OR " (e.g. real
-    # dual-licensed packages, or Debian copyright files aggregating several
-    # licenses across different files). Matching the compound string against
-    # a single rule.id always fails, silently dropping every component's
-    # obligations to an "uncatalogued" info finding. Evaluate each component
-    # independently instead — consistent with this tool's "prefer flagging
-    # over silently missing it" stance elsewhere (see the AGPL free-text
-    # fallback in license_normalize.py).
-    license_components = license_id.split(" OR ")
+    # A rule matches by name pattern OR by declared license id — the union,
+    # not either/or. Name patterns exist for packages whose license metadata
+    # is missing (syft reports licenses:[] for compiled binaries); license-id
+    # matching exists for packages that *declare* a catalogued license under
+    # any name. Historically a rule with package_patterns was unreachable by
+    # license string, so a package declaring "BSL-1.1" that wasn't named
+    # terraform/vault/etc. silently degraded to an info-level "uncatalogued"
+    # finding.
+    #
+    # normalize() joins multi-license declarations with " OR "/" AND ".
+    # Matching the compound string against a single rule.id always fails, so
+    # each component is matched independently (see evaluate() for the OR
+    # branch-election semantics).
+    license_components = split_license_components(license_id)
     matched = []
     for rule in rules:
-        if rule.package_patterns:
-            name_matches = any(fnmatch.fnmatch(package_name, pat) for pat in rule.package_patterns)
-            excluded = any(
-                fnmatch.fnmatch(package_name, pat) for pat in rule.package_exclude_patterns
-            )
-            if name_matches and not excluded:
-                matched.append(rule)
-        elif rule.id in license_components:
+        if rule_matches_package_name(rule, package_name, ecosystem) or (
+            rule.id in license_components
+        ):
             matched.append(rule)
     return matched

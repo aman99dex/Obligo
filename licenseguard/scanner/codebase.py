@@ -9,9 +9,11 @@ optional ScanCode vendored-license text-detection pass.
 
 import json
 import logging
+import os
 import shutil
 import subprocess
 import tempfile
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -19,6 +21,8 @@ import yaml
 
 from licenseguard.core.license_normalize import normalize
 from licenseguard.core.sbom import SBOM, Package
+from licenseguard.errors import LicenseGuardError
+from licenseguard.scanner.lockfiles import LOCKFILE_NAMES, scan_lockfile
 from licenseguard.scanner.manifests import (
     scan_bundler,
     scan_cargo,
@@ -28,7 +32,6 @@ from licenseguard.scanner.manifests import (
     scan_nuget,
     scan_pip,
 )
-from licenseguard.errors import LicenseGuardError
 
 logger = logging.getLogger(__name__)
 
@@ -123,11 +126,22 @@ def scan_vendored_licenses(project_path: Path) -> list[Package]:
         for ignored in _IGNORED_DIRS:
             ignore_args += ["--ignore", f"*/{ignored}/*"]
 
-        result = subprocess.run(
-            ["scancode", "--license", "--json-pp", str(out_path), *ignore_args, str(project_path)],
-            capture_output=True,
-            text=True,
-        )
+        timeout = int(os.environ.get("LICENSEGUARD_SCANCODE_TIMEOUT", "1800"))
+        try:
+            result = subprocess.run(
+                ["scancode", "--license", "--json-pp", str(out_path), *ignore_args, str(project_path)],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired:
+            logger.warning(
+                "scancode timed out after %ss in %s — skipping vendored-license "
+                "pass (override with LICENSEGUARD_SCANCODE_TIMEOUT)",
+                timeout,
+                project_path,
+            )
+            return []
         if result.returncode != 0 or not out_path.exists():
             logger.warning(
                 "scancode failed to scan %s — skipping vendored-license pass (%s)",
@@ -136,7 +150,14 @@ def scan_vendored_licenses(project_path: Path) -> list[Package]:
             )
             return []
 
-        data = json.loads(out_path.read_text())
+        try:
+            data = json.loads(out_path.read_text())
+        except json.JSONDecodeError:
+            logger.warning(
+                "scancode produced unparseable JSON in %s — skipping vendored-license pass",
+                project_path,
+            )
+            return []
 
     packages = []
     for file_entry in data.get("files", []):
@@ -160,7 +181,30 @@ def scan_vendored_licenses(project_path: Path) -> list[Package]:
     return packages
 
 
-def scan_codebase(project_path: Path, deep: bool = False) -> SBOM:
+@contextmanager
+def _capture_scanner_warnings(warnings: list[str]):
+    """
+    Every scanner reports degradation ("X not found on PATH — skipping Y
+    scan") via logger.warning — visible on a terminal, but invisible to
+    anything consuming the SBOM (JSON output, --strict, CI). Capturing the
+    scanner-namespace WARNING records into SBOM.warnings makes an incomplete
+    scan machine-detectable instead of indistinguishable from a clean one.
+    """
+    scanner_logger = logging.getLogger("licenseguard.scanner")
+
+    class _Collector(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            warnings.append(record.getMessage())
+
+    collector = _Collector(level=logging.WARNING)
+    scanner_logger.addHandler(collector)
+    try:
+        yield
+    finally:
+        scanner_logger.removeHandler(collector)
+
+
+def scan_codebase(project_path: Path, deep: bool = False, online: bool = True) -> SBOM:
     project_path = Path(project_path)
     if not project_path.exists():
         raise LicenseGuardError(f"Path does not exist: {project_path}")
@@ -169,33 +213,43 @@ def scan_codebase(project_path: Path, deep: bool = False) -> SBOM:
 
     packages: list[Package] = []
     scanners_used = []
+    warnings: list[str] = []
 
     manifest_dirs = _find_manifest_dirs(project_path)
 
-    for eco, (scan_fn, tool_name) in _SCANNERS.items():
-        dirs = manifest_dirs[eco]
-        for manifest_dir in dirs:
-            packages.extend(scan_fn(manifest_dir))
-        if dirs:
-            scanners_used.append(tool_name)
+    with _capture_scanner_warnings(warnings):
+        for eco, (scan_fn, tool_name) in _SCANNERS.items():
+            dirs = manifest_dirs[eco]
+            for manifest_dir in dirs:
+                found = scan_fn(manifest_dir)
+                if not found and eco in LOCKFILE_NAMES:
+                    # The environment-based scanner came up empty (tool
+                    # missing, nothing installed) — a lockfile still pins
+                    # the full dependency graph on disk. scan_lockfile
+                    # warns for itself; a bare checkout stops scanning
+                    # as silently clean.
+                    found = scan_lockfile(eco, manifest_dir, online=online)
+                packages.extend(found)
+            if dirs:
+                scanners_used.append(tool_name)
 
-    if deep:
-        packages.extend(scan_vendored_licenses(project_path))
-        scanners_used.append("scancode")
+        if deep:
+            packages.extend(scan_vendored_licenses(project_path))
+            scanners_used.append("scancode")
 
-    compose_images: list[str] = []
-    for compose_name in ("docker-compose.yml", "docker-compose.yaml"):
-        compose_path = project_path / compose_name
-        if compose_path.exists():
-            compose_images.extend(extract_compose_images(compose_path))
+        compose_images: list[str] = []
+        for compose_name in ("docker-compose.yml", "docker-compose.yaml"):
+            compose_path = project_path / compose_name
+            if compose_path.exists():
+                compose_images.extend(extract_compose_images(compose_path))
 
-    if not scanners_used and not compose_images:
-        logger.warning(
-            "No recognized package manifest (package.json, requirements.txt, "
-            "pyproject.toml, setup.py, go.mod, Cargo.toml, Gemfile, "
-            "composer.json, packages.config/*.csproj/*.sln) found in %s",
-            project_path,
-        )
+        if not scanners_used and not compose_images:
+            logger.warning(
+                "No recognized package manifest (package.json, requirements.txt, "
+                "pyproject.toml, setup.py, go.mod, Cargo.toml, Gemfile, "
+                "composer.json, packages.config/*.csproj/*.sln) found in %s",
+                project_path,
+            )
 
     return SBOM(
         packages=packages,
@@ -203,4 +257,5 @@ def scan_codebase(project_path: Path, deep: bool = False) -> SBOM:
         scanned_at=datetime.now(timezone.utc),
         scanner="+".join(scanners_used) or "none",
         compose_images=compose_images,
+        warnings=warnings,
     )

@@ -6,17 +6,15 @@ inputs a real-world messy codebase or hand-edited config could produce.
 
 import json
 import os
-import stat
 
 import pytest
 import yaml
-from pydantic import ValidationError
 from typer.testing import CliRunner
 
 from licenseguard.cli import app
-from licenseguard.core.context import Company, Context, load_context
-from licenseguard.errors import LicenseGuardError
+from licenseguard.core.context import load_context
 from licenseguard.core.evaluator import evaluate
+from licenseguard.errors import LicenseGuardError
 from licenseguard.license_db.loader import find_rule_by_id, load_rules
 from licenseguard.scanner.codebase import extract_compose_images, scan_codebase
 from licenseguard.scanner.docker_image import detect_private_registry

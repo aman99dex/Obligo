@@ -1,5 +1,126 @@
 # Changelog
 
+## 0.5.0 — Bare-checkout scanning, policy as code, standard formats, distribution
+
+**Lockfile static scanning — a freshly cloned repo is now scannable.** Every
+environment-based scanner (license-checker needs node_modules, pip-licenses
+needs a venv, …) now falls back to the ecosystem's lockfile when the
+environment is missing: `package-lock.json` (v1/v2/v3), `yarn.lock`,
+`pnpm-lock.yaml`, `poetry.lock`, `uv.lock`, pinned `requirements.txt`,
+`Cargo.lock`, `Gemfile.lock`, `composer.lock`. Licenses come from
+composer.lock directly or the public registries (npm/PyPI/crates.io/
+RubyGems) with a persistent `~/.licenseguard/registry-cache.json`;
+`--offline` forbids network and unresolved licenses surface as
+unknown-severity findings (never as clean). New `lockfile-fallback-is-static`
+known limitation documents the blind spots.
+
+**Policy as code (`.licenseguard.yaml`)**: auditable waivers ("commercial
+license purchased", with required reason and optional expiry — suppressed
+findings stay in the report's `waived` key and expired waivers warn),
+`fail_on` severity threshold (also `--fail-on critical|warning|unknown|info|never`
+on every scan command), and `rules_dir` layering custom rules over the
+built-in DB. The `db add` wizard now writes to `~/.licenseguard/rules/`
+instead of inside site-packages (which was read-only on pipx/system
+installs and wiped on every upgrade); user rules layer automatically.
+
+**Rules DB roughly doubled (26 → 45)**: EPL-1.0/2.0, CDDL-1.0, EUPL-1.2
+(with its network-use trigger), MS-RL, MS-PL, OSL-3.0 (AGPL-style network
+clause), LGPL-2.0, MPL-1.1, CC-BY-SA-4.0, CC-BY-4.0, CC-BY-NC-4.0
+(non-commercial → critical when customers pay), PolyForm-Noncommercial,
+the JSON license's use restriction, Zlib, Python-2.0, Artistic-2.0,
+BlueOak, WTFPL, OFL-1.1, Boost (BSL-1.0, disambiguated from Business
+Source BSL-1.1), Apache-1.1 — plus ~70 normalizer aliases. The
+previously-mis-classified-as-INFO copyleft families (EPL/CDDL/EUPL) now
+carry real conditions.
+
+**Standard formats**: `-f cyclonedx` (CycloneDX 1.5 SBOM with purls, feeds
+Dependency-Track) and `-f sarif` (SARIF 2.1.0 for GitHub code-scanning
+annotations). The `no-sbom-export` limitation is retired.
+
+**Distribution**: PyPI-ready packaging (full metadata, `py.typed`,
+`python -m licenseguard`, hatch-managed single-source version), paramiko
+moved to the `[ssh]` extra with a lazy import (`pip install
+'licenseguard[ssh]'`), a composite GitHub Action (`action.yml`), a
+batteries-included Dockerfile (syft + pip-licenses + license-checker
+preinstalled), and a `.pre-commit-hooks.yaml`.
+
+**CI/quality**: ruff lint job (repo is clean under E/F/W/I/B/UP), coverage
+gate (≥75%, currently 77%), Python 3.13 in the matrix, tag-triggered PyPI
+trusted-publishing release workflow with tag↔version check, and the
+README↔limitations parity claim is now an actual unit test. Storage, HTML
+reporter, k8s parsing, and the remote scanner's parsing helpers got their
+first direct tests (277 total). Committed `.DS_Store` files removed and
+ignored; README/SYSTEM_DESIGN/CONTRIBUTING refreshed to match the real
+codebase layout and behavior.
+
+## 0.4.0 — Legal-model correctness, honest partial scans, SSH hardening
+
+**Legal-model fixes — the engine no longer lies in either direction:**
+- **Rules now match by name pattern AND declared license id** (union), not
+  either/or. A package *declaring* BSL-1.1/SSPL/SUL/Elastic-2.0 under any
+  name reaches its commercial rule instead of degrading to an info-level
+  "uncatalogued" finding (`license_db/loader.py`).
+- **Name patterns are ecosystem-scoped** (new `ecosystems:` field on rules):
+  npm's `redis`/`consul`/`mongodb`/`elasticsearch` client libraries are no
+  longer swept into the server products' commercial rules — previously a
+  false CRITICAL under a competing/managed-service context.
+- **Unmodified copyleft distribution is no longer invisible.** GPL/AGPL/LGPL
+  rules fire on `distributed`/`embedded` deployments of *unmodified*
+  packages (warning/info with linking-review guidance); previously a
+  proprietary app shipping a stock GPL library scanned completely clean.
+  AGPL also gains the missing modified-distribution critical.
+- **SPDX `OR`/`AND`/`WITH` evaluated with real semantics.** `AND` components
+  always fire at full severity; an `OR` violation with a provably clean
+  alternative branch is downgraded to a warning naming the electable
+  license (not dropped — `; `/` / ` strings are ambiguous with Debian
+  per-file aggregates); `WITH` exceptions resolve to the base license only
+  from an allowlist of known loosening exceptions — `Apache-2.0 WITH
+  Commons-Clause` now normalizes to `Apache-2.0 AND Commons-Clause` and
+  fires the Commons-Clause commercial rule instead of passing as safe
+  Apache-2.0. `X WITH e OR Y` no longer swallows the ` OR Y` alternative.
+- **`modified_packages` is now authoritative for every ecosystem** when set
+  (previously only OS packages were exempted, so one global flag marked
+  every npm/pip GPL dep as "modified").
+- Findings carry `declared_licenses` (what affected packages actually
+  declared) alongside the rule id; the rules-DB size in `limitations` is
+  computed from the loaded DB instead of a hardcoded (and wrong) count.
+
+**Silent-failure fixes — an incomplete scan is no longer indistinguishable
+from a clean one:**
+- Scanner skips/degradations ("pip-licenses not found — skipping pip scan")
+  now land in `SBOM.warnings`: printed in terminal reports and present in
+  the JSON payload's `warnings` array, not just a stderr log line.
+- New `--strict` flag on every `scan *` command: exit 2 if any part of the
+  scan was skipped or degraded — a CI gate can no longer go green on a scan
+  that scanned nothing.
+- All `json.loads` on tool stdout guarded (npm/pip/cargo/syft/scancode) —
+  a stray banner on stdout degrades to a skipped scanner instead of
+  crashing the whole scan.
+- Subprocess timeouts everywhere: 300s per manifest tool
+  (`LICENSEGUARD_TOOL_TIMEOUT`), 600s for syft (`LICENSEGUARD_SYFT_TIMEOUT`),
+  1800s for scancode (`LICENSEGUARD_SCANCODE_TIMEOUT`); a missing binary
+  behind a shim degrades the same way (124/127 synthetic exits).
+- `scan pip` never falls back to inspecting LicenseGuard's own interpreter
+  when the project has no venv — that reported LicenseGuard's own
+  dependencies as the target's. It now skips loudly.
+- Scan-history recording can no longer destroy a successful report: an
+  unwritable `~/.licenseguard/db.sqlite` logs a warning and continues.
+- SSH/k8s image scans that can't reach an image emit explicit per-image
+  "NOT scanned … findings INCOMPLETE" warnings and the docs/help text now
+  state the pull-with-local-syft model plainly.
+- npm scoped package keys without a version (`@scope/pkg`) no longer parse
+  a garbage version; report/init file writes are explicit UTF-8.
+
+**SSH security hardening:**
+- Host keys are verified against system/user `known_hosts` and unknown keys
+  are REJECTED by default (was: silently trust-and-store any key on both
+  the direct and bastion hops — MITM-harvestable). New
+  `--insecure-accept-hostkeys` opt-out with an explicit warning, and a
+  clear `ssh-keyscan` hint on rejection.
+- Remote file paths from `find` output are `shlex.quote`d before being
+  passed to `cat` — a crafted filename on a compromised host could
+  previously inject a command into the SSH shell.
+
 ## 0.3.0 (cont'd) — No-license handling, rule wizard, codebase reorganization
 
 **No declared license is now a real, context-driven finding, not a buried

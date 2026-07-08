@@ -108,6 +108,91 @@ _ALIASES = {
     "elastic-2.0": "Elastic-2.0",
     "elastic license 2.0": "Elastic-2.0",
     "elv2": "Elastic-2.0",
+    # --- Weak/strong copyleft beyond the GPL family ---
+    "epl-1.0": "EPL-1.0",
+    "eclipse public license 1.0": "EPL-1.0",
+    "eclipse public license - v 1.0": "EPL-1.0",
+    "eclipse public license v1.0": "EPL-1.0",
+    "epl-2.0": "EPL-2.0",
+    "eclipse public license 2.0": "EPL-2.0",
+    "eclipse public license - v 2.0": "EPL-2.0",
+    "eclipse public license v2.0": "EPL-2.0",
+    "eclipse public license 2.0 (epl-2.0)": "EPL-2.0",
+    "cddl": "CDDL-1.0",
+    "cddl-1.0": "CDDL-1.0",
+    "cddl-1.1": "CDDL-1.0",
+    "common development and distribution license": "CDDL-1.0",
+    "common development and distribution license 1.0 (cddl-1.0)": "CDDL-1.0",
+    "eupl-1.2": "EUPL-1.2",
+    "european union public licence 1.2": "EUPL-1.2",
+    "european union public licence 1.2 (eupl 1.2)": "EUPL-1.2",
+    "ms-rl": "MS-RL",
+    "microsoft reciprocal license": "MS-RL",
+    "osl-3.0": "OSL-3.0",
+    "open software license 3.0": "OSL-3.0",
+    "open software license 3.0 (osl-3.0)": "OSL-3.0",
+    "lgpl-2.0": "LGPL-2.0",
+    "lgpl-2.0-only": "LGPL-2.0",
+    "lgpl-2.0-or-later": "LGPL-2.0",
+    "gnu library general public license v2.0": "LGPL-2.0",
+    "mpl-1.1": "MPL-1.1",
+    "mozilla public license 1.1": "MPL-1.1",
+    "mozilla public license 1.1 (mpl 1.1)": "MPL-1.1",
+    "cc-by-sa-4.0": "CC-BY-SA-4.0",
+    "cc by-sa 4.0": "CC-BY-SA-4.0",
+    "creative commons attribution-sharealike 4.0": "CC-BY-SA-4.0",
+    "creative commons attribution share alike 4.0": "CC-BY-SA-4.0",
+    # --- Additional permissive ---
+    "zlib": "Zlib",
+    "zlib license": "Zlib",
+    "zlib/libpng license": "Zlib",
+    "python-2.0": "Python-2.0",
+    "python license": "Python-2.0",
+    "artistic-2.0": "Artistic-2.0",
+    "artistic license 2.0": "Artistic-2.0",
+    "artistic license": "Artistic-2.0",
+    "ms-pl": "MS-PL",
+    "microsoft public license": "MS-PL",
+    "blueoak-1.0.0": "BlueOak-1.0.0",
+    "blue oak model license 1.0.0": "BlueOak-1.0.0",
+    "blue oak model license": "BlueOak-1.0.0",
+    "wtfpl": "WTFPL",
+    "ofl-1.1": "OFL-1.1",
+    "sil open font license 1.1": "OFL-1.1",
+    "sil open font license 1.1 (ofl-1.1)": "OFL-1.1",
+    "open font license": "OFL-1.1",
+    "cc-by-4.0": "CC-BY-4.0",
+    "cc by 4.0": "CC-BY-4.0",
+    "creative commons attribution 4.0": "CC-BY-4.0",
+    "creative commons attribution 4.0 international": "CC-BY-4.0",
+    # X11's terms are the MIT license plus a no-endorsement sentence; in
+    # package metadata "X11" is used interchangeably with MIT.
+    "x11": "MIT",
+    "x11 license": "MIT",
+    # Boost Software License — the exact SPDX id "BSL-1.0" is Boost (safe),
+    # while the bare "bsl" abbreviation stays mapped to Business Source
+    # (the riskier reading; misreading Boost as BSL-1.1 over-flags, whereas
+    # misreading Business Source as Boost silently passes a commercial
+    # restriction).
+    "bsl-1.0": "BSL-1.0",
+    "boost software license": "BSL-1.0",
+    "boost software license 1.0": "BSL-1.0",
+    "boost software license 1.0 (bsl-1.0)": "BSL-1.0",
+    "apache-1.1": "Apache-1.1",
+    "apache software license 1.1": "Apache-1.1",
+    "apache license 1.1": "Apache-1.1",
+    # --- Restrictive / non-free ---
+    "cc-by-nc-4.0": "CC-BY-NC-4.0",
+    "cc by-nc 4.0": "CC-BY-NC-4.0",
+    "cc-by-nc": "CC-BY-NC-4.0",
+    "creative commons attribution-noncommercial 4.0": "CC-BY-NC-4.0",
+    "creative commons attribution non commercial 4.0": "CC-BY-NC-4.0",
+    "polyform-noncommercial-1.0.0": "PolyForm-Noncommercial-1.0.0",
+    "polyform noncommercial license 1.0.0": "PolyForm-Noncommercial-1.0.0",
+    "polyform noncommercial": "PolyForm-Noncommercial-1.0.0",
+    "json": "JSON",
+    "json license": "JSON",
+    "the json license": "JSON",
 }
 
 # Guarantee normalize(normalize(x)) == normalize(x) for every canonical id:
@@ -131,6 +216,43 @@ NO_LICENSE_FOUND = "NO-LICENSE-FOUND"
 _NO_LICENSE_TOKENS = {"unknown", "none", "unlicensed", "not specified", "n/a", "no-license-found"}
 
 _TRAILING_OR_LATER_RE = re.compile(r"\s+or later\b.*$")
+
+# SPDX exceptions that only LOOSEN the base license (grant extra permission,
+# typically around linking) — for these, the base license's obligations are
+# the ones that matter and the exception can be dropped. Kept as an explicit
+# allowlist because the WITH grammar is also used for RESTRICTIVE riders
+# (Commons Clause), where dropping the rider silently converts a
+# sale-restricted license into a permissive one. Lowercase, as compared
+# post-_clean().
+_LOOSENING_EXCEPTIONS = {
+    "autoconf-exception-2.0",
+    "autoconf-exception-3.0",
+    "autoconf-exception-generic",
+    "bison-exception-2.2",
+    "bootloader-exception",
+    "classpath-exception-2.0",
+    "classpath exception",
+    "classpath exception 2.0",
+    "cygwin-exception-2.0",
+    "font-exception-2.0",
+    "gcc-exception-2.0",
+    "gcc-exception-3.1",
+    "gpl-3.0-linking-exception",
+    "gpl-3.0-linking-source-exception",
+    "lgpl-3.0-linking-exception",
+    "libtool-exception",
+    "linux-syscall-note",
+    "llvm-exception",
+    "mif-exception",
+    "ocaml-lgpl-linking-exception",
+    "openjdk-assembly-exception-1.0",
+    "openvpn-openssl-exception",
+    "qt-gpl-exception-1.0",
+    "qt-lgpl-exception-1.1",
+    "u-boot-exception-2.0",
+    "universal-foss-exception-1.0",
+    "wxwindows-exception-3.1",
+}
 
 
 def _clean(token: str) -> str:
@@ -174,32 +296,54 @@ def normalize(raw: str | None) -> str:
         if resolved:
             return resolved
 
-    # SPDX "WITH <exception>" clauses, e.g. "Apache-2.0 WITH LLVM-exception",
-    # "GPL-2.0-only WITH Classpath-exception-2.0" — these exceptions only
-    # loosen linking restrictions, they don't change which base license's
-    # obligations apply, so resolve the base and drop the exception rather
-    # than falling through to "unknown".
-    if " with " in cleaned:
-        base_text, _, _exception = cleaned.partition(" with ")
-        resolved = normalize(base_text)
-        if resolved != UNRECOGNIZED_LICENSE:
-            return resolved
-
     # Multi-license expressions, e.g. "MIT OR Apache-2.0" or pip's
     # "Apache Software License; MIT License" — resolve each side, keep the
     # expression only if all sides normalize cleanly. Split on `cleaned` (not
     # `raw`) since that's what the separator check above matched against —
     # splitting a different string than the one just tested can silently be
     # a no-op and recurse on an unchanged input forever.
-    for sep in (" or ", " / ", "; ", " and "):
+    #
+    # " or "/" / "/"; " mean the user may choose one license (SPDX OR; pip's
+    # multi-classifier "; " overwhelmingly means dual-licensing in practice);
+    # " and " means every license applies (SPDX AND) — the two must stay
+    # distinguishable downstream because an OR violation is electable away
+    # while an AND violation is not (see evaluate()). Splitting runs BEFORE
+    # the WITH handler so "GPL-2.0 WITH Classpath-exception-2.0 OR MIT"
+    # resolves per-component instead of the WITH partition swallowing the
+    # " OR MIT" alternative.
+    for sep, joiner in ((" or ", " OR "), (" / ", " OR "), ("; ", " OR "), (" and ", " AND ")):
         if sep in cleaned:
             parts = [p for p in cleaned.split(sep) if p]
             if len(parts) < 2:
                 return UNRECOGNIZED_LICENSE
             resolved = [normalize(p) for p in parts]
             if all(r != UNRECOGNIZED_LICENSE for r in resolved):
-                return " OR ".join(resolved)
+                return joiner.join(resolved)
             break
+
+    # SPDX "WITH <exception>" clauses. Most SPDX exceptions only *loosen*
+    # the base license (linking exceptions like Classpath/LLVM), so the base
+    # license's obligations are what matter — but that is NOT a safe default:
+    # Commons Clause is grammatically a WITH rider that ADDS a no-sale
+    # restriction ("Apache-2.0 WITH Commons-Clause" is not Apache-2.0).
+    # Only exceptions on the known-loosening allowlist drop to the base;
+    # a rider that itself resolves to a catalogued restrictive id becomes
+    # "<base> AND <rider>" (both apply); anything unrecognized stays
+    # UNRECOGNIZED-LICENSE so it surfaces for manual review instead of
+    # silently passing as the base license.
+    if " with " in cleaned:
+        base_text, _, exception = cleaned.partition(" with ")
+        exception = exception.strip()
+        base = normalize(base_text)
+        if exception in _LOOSENING_EXCEPTIONS:
+            if base != UNRECOGNIZED_LICENSE:
+                return base
+        else:
+            rider = _ALIASES.get(exception)
+            if rider:
+                if base not in (UNRECOGNIZED_LICENSE, NO_LICENSE_FOUND):
+                    return f"{base} AND {rider}"
+                return rider
 
     # Free-text dual/commercial license descriptions (e.g. PyMuPDF's "Dual
     # Licensed - GNU AFFERO GPL 3.0 or Artifex Commercial License") don't

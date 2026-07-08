@@ -21,9 +21,12 @@ import typer
 import yaml
 
 from licenseguard.errors import LicenseGuardError
-from licenseguard.license_db.loader import LicenseRule, load_rules
+from licenseguard.license_db.loader import USER_RULES_DIR, LicenseRule, load_rules
 
-CUSTOM_RULES_PATH = Path(__file__).parent / "license_db" / "rules" / "custom.yaml"
+# User rules live under ~/.licenseguard/rules (loader.USER_RULES_DIR), NOT
+# inside the installed package: site-packages may be read-only (system pip,
+# pipx, containers) and gets wiped on every upgrade.
+CUSTOM_RULES_PATH = USER_RULES_DIR / "custom.yaml"
 
 
 def _prompt_choice(question: str, choices: list[str]) -> str:
@@ -236,7 +239,9 @@ def _write_and_verify(rule_dict: dict, rules_path: Path) -> None:
     rules_path.write_text(yaml.dump(existing_entries, sort_keys=False))
 
     try:
-        load_rules(rules_path.parent)
+        # Validate the layered result a real scan would load: built-ins plus
+        # this directory — not the custom dir in isolation.
+        load_rules(extra_dirs=[rules_path.parent])
     except LicenseGuardError:
         existing_entries.pop()
         if existing_entries:
@@ -252,7 +257,7 @@ def run_wizard(rules_path: Path = CUSTOM_RULES_PATH) -> LicenseRule | None:
     generated rule to `rules_path`. Returns the new LicenseRule, or None if
     the user declined to save or the id collided with an existing rule.
     """
-    existing_ids = {r.id for r in load_rules(rules_path.parent)}
+    existing_ids = {r.id for r in load_rules(extra_dirs=[rules_path.parent])}
 
     license_id, name, patterns = _prompt_id_and_name()
     if license_id in existing_ids:

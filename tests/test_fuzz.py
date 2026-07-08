@@ -9,14 +9,15 @@ string in a 2000-package SBOM takes down the whole scan.
 
 from datetime import datetime, timezone
 
-from hypothesis import HealthCheck, example, given, settings, strategies as st
+from hypothesis import HealthCheck, example, given, settings
+from hypothesis import strategies as st
 
 from licenseguard.core.context import Company, Context
-from licenseguard.errors import LicenseGuardError
 from licenseguard.core.evaluator import evaluate
-from licenseguard.license_db.loader import context_matches, load_rules
 from licenseguard.core.license_normalize import normalize
 from licenseguard.core.sbom import SBOM, Package
+from licenseguard.errors import LicenseGuardError
+from licenseguard.license_db.loader import context_matches, load_rules
 
 _RULES = load_rules()
 

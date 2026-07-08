@@ -44,7 +44,7 @@ validated by `licenseguard/license_db/loader.py`. Each entry:
   never triggering.
 - Add a corresponding test in `tests/test_evaluator.py` for any new rule: at minimum one
   case that triggers it and one that doesn't.
-- Run `pytest tests/ -v` before opening a PR — 119+ tests must stay green.
+- Run `pytest tests/ -v` before opening a PR — the full suite (270+ tests) and `ruff check` must stay green.
 
 ## Adding a new scanner ecosystem
 
