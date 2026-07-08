@@ -1,3 +1,14 @@
+"""
+The `Context` model is the other half of every evaluation alongside a
+package's license (see core/evaluator.py) — it describes how *you* actually
+deploy software (who pays, who sees the UI, where it runs, do you compete
+with the vendor) so the same license can be SAFE under one context and
+CRITICAL under another. Every field here corresponds 1:1 to a dotted path
+the rules DSL can reference in a condition (see license_db/loader.py's
+_validate_dotted_path) and to a question in the interactive rule wizard
+(rules_wizard.py).
+"""
+
 from pathlib import Path
 from typing import Literal
 

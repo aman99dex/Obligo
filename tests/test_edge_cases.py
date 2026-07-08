@@ -14,9 +14,9 @@ from pydantic import ValidationError
 from typer.testing import CliRunner
 
 from licenseguard.cli import app
-from licenseguard.context import Company, Context, load_context
+from licenseguard.core.context import Company, Context, load_context
 from licenseguard.errors import LicenseGuardError
-from licenseguard.evaluator import evaluate
+from licenseguard.core.evaluator import evaluate
 from licenseguard.license_db.loader import find_rule_by_id, load_rules
 from licenseguard.scanner.codebase import extract_compose_images, scan_codebase
 from licenseguard.scanner.docker_image import detect_private_registry
@@ -124,6 +124,68 @@ def test_multi_ecosystem_project_scans_all(tmp_path):
     sbom = scan_codebase(tmp_path)
     assert isinstance(sbom.packages, list)
     assert "license-checker" in sbom.scanner or "pip-licenses" in sbom.scanner
+
+
+def test_monorepo_with_nested_manifests_scans_all_ecosystems(tmp_path):
+    # Nothing at the project root — a realistic monorepo layout. Before the
+    # recursive manifest walk, scan_codebase only ever looked at the top
+    # level and this returned a silently "clean" SBOM with scanner="none".
+    (tmp_path / "frontend").mkdir()
+    (tmp_path / "frontend" / "package.json").write_text(json.dumps({"name": "x", "version": "1.0.0"}))
+    (tmp_path / "backend").mkdir()
+    (tmp_path / "backend" / "requirements.txt").write_text("requests==2.31.0\n")
+    (tmp_path / "services" / "x").mkdir(parents=True)
+    (tmp_path / "services" / "x" / "go.mod").write_text("module example.com/x\n\ngo 1.21\n")
+    sbom = scan_codebase(tmp_path)
+    assert "license-checker" in sbom.scanner
+    assert "pip-licenses" in sbom.scanner
+    assert "go-licenses" in sbom.scanner
+
+
+def test_monorepo_walk_skips_ignored_dirs(tmp_path):
+    (tmp_path / "package.json").write_text(json.dumps({"name": "x", "version": "1.0.0"}))
+    nested_in_ignored = tmp_path / "node_modules" / "some-dep"
+    nested_in_ignored.mkdir(parents=True)
+    (nested_in_ignored / "package.json").write_text(json.dumps({"name": "some-dep", "version": "1.0.0"}))
+    from licenseguard.scanner.codebase import _find_manifest_dirs
+
+    found = _find_manifest_dirs(tmp_path)
+    assert found["npm"] == [tmp_path]
+
+
+def test_poetry_project_resolves_venv_via_poetry_env_info(tmp_path, monkeypatch):
+    import shutil
+    import subprocess
+
+    from licenseguard.scanner.manifests import _target_python
+
+    (tmp_path / "pyproject.toml").write_text("[tool.poetry]\nname = \"x\"\nversion = \"0.1.0\"\n")
+    fake_venv = tmp_path / "fake-poetry-venv"
+    (fake_venv / "bin").mkdir(parents=True)
+    fake_python = fake_venv / "bin" / "python"
+    fake_python.write_text("")
+
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/poetry" if name == "poetry" else None)
+
+    def fake_run(cmd, **kwargs):
+        return subprocess.CompletedProcess(cmd, 0, stdout=str(fake_venv) + "\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    assert _target_python(tmp_path) == str(fake_python)
+
+
+def test_non_poetry_pyproject_does_not_invoke_poetry(tmp_path, monkeypatch):
+    import shutil
+
+    from licenseguard.scanner.manifests import _target_python
+
+    # A pyproject.toml without a [tool.poetry] table (e.g. plain setuptools/
+    # hatch config) must not be treated as a Poetry project.
+    (tmp_path / "pyproject.toml").write_text("[project]\nname = \"x\"\nversion = \"0.1.0\"\n")
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/poetry" if name == "poetry" else None)
+
+    assert _target_python(tmp_path) is None
 
 
 def test_permission_denied_directory_gives_clean_error(tmp_path):
@@ -355,7 +417,6 @@ def test_scan_ssh_malformed_targets_rejected_or_handled(tmp_path, target):
 @pytest.mark.parametrize(
     "raw",
     [
-        "(MIT OR Apache-2.0)",
         "MIT AND CC-BY-4.0",
         "   ",
         "...",
@@ -365,16 +426,25 @@ def test_scan_ssh_malformed_targets_rejected_or_handled(tmp_path, target):
     ],
 )
 def test_normalize_tricky_real_world_strings_never_crash(raw):
-    from licenseguard.license_normalize import normalize
+    from licenseguard.core.license_normalize import normalize
 
     result = normalize(raw)
     assert isinstance(result, str)
 
 
+def test_normalize_parenthesized_spdx_expression_resolves_not_just_avoids_crashing():
+    # This used to be lumped into the "never crash" isinstance-only check
+    # above, which would have stayed green even if this returned "unknown" —
+    # pin the actual expected value now that parens are unwrapped.
+    from licenseguard.core.license_normalize import normalize
+
+    assert normalize("(MIT OR Apache-2.0)") == "MIT OR Apache-2.0"
+
+
 def test_package_with_empty_name_does_not_crash_evaluator(rules):
     from datetime import datetime, timezone
 
-    from licenseguard.sbom import SBOM, Package
+    from licenseguard.core.sbom import SBOM, Package
 
     pkg = Package(name="", version=None, raw_license="MIT", license_id="MIT", ecosystem="npm", source="test")
     sbom = SBOM(packages=[pkg], scan_target="test", scanned_at=datetime.now(timezone.utc), scanner="test")
@@ -386,7 +456,7 @@ def test_package_with_empty_name_does_not_crash_evaluator(rules):
 def test_large_sbom_10000_packages_completes(rules):
     from datetime import datetime, timezone
 
-    from licenseguard.sbom import SBOM, Package
+    from licenseguard.core.sbom import SBOM, Package
 
     packages = [
         Package(
@@ -411,7 +481,7 @@ def test_large_sbom_10000_packages_completes(rules):
 def test_duplicate_package_names_different_versions_both_tracked(rules):
     from datetime import datetime, timezone
 
-    from licenseguard.sbom import SBOM, Package
+    from licenseguard.core.sbom import SBOM, Package
 
     packages = [
         Package(name="n8n", version="1.0.0", raw_license="SUL-1.0", license_id="SUL-1.0", ecosystem="npm", source="test"),

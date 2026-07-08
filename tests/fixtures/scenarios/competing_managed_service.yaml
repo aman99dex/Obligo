@@ -1,0 +1,18 @@
+# You offer this software as a hosted/managed service in direct competition
+# with its own vendor (the BSL/SSPL/Elastic-2.0 trigger case).
+deployment_model: saas
+runs_on_customer_hardware: false
+customers_see_ui: true
+customers_pay: true
+you_are_the_operator: true
+you_distribute_modified_version: false
+you_compete_with_vendor: true
+users_interact_over_network: true
+source_is_proprietary: true
+you_offer_as_managed_service: true
+you_compete_with_elastic: true
+modified_packages: []
+
+company:
+  employee_count: 200
+  total_funding_usd: 50000000

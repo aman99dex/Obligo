@@ -1,0 +1,38 @@
+# Not a real license family — this is the rule that fires for packages
+# where NO license was found at all (see license_normalize.py's
+# NO-LICENSE-FOUND sentinel, distinct from "unknown" which means a license
+# WAS declared but wasn't recognized). Legally, absence of a license
+# typically means no usage rights were granted — the default under
+# copyright law is "all rights reserved" unless a license says otherwise.
+- id: NO-LICENSE-FOUND
+  name: "No license declared"
+  risk_tier: unknown
+  package_patterns: []
+  violations:
+    - condition:
+        deployment_model: [distributed, embedded, saas]
+      severity: critical
+      message: >
+        No license was found for this package (no LICENSE file, no license
+        field in its manifest). Under copyright law, the absence of a
+        license typically means no usage rights were granted at all — using,
+        modifying, or distributing this software may not be permitted.
+        Verify directly with the maintainer or consult legal before
+        continuing to rely on it in a customer-facing deployment.
+      remediation: >
+        Find the package's actual license (its source repository, contacting
+        the author, or a LICENSE file the scanner may have missed) or
+        replace it with a clearly licensed alternative.
+    - condition:
+        deployment_model: internal
+      severity: warning
+      message: >
+        No license was found for this package. Even for internal-only use,
+        the absence of a license means no usage rights were explicitly
+        granted — worth confirming with the maintainer before this software
+        is used more broadly.
+      remediation: >
+        Find the package's actual license or replace it with a clearly
+        licensed alternative before distributing, selling, or exposing it
+        externally.
+  references: []

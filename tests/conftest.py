@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from licenseguard.context import Company, Context
+from licenseguard.core.context import Company, Context
 from licenseguard.license_db.loader import load_rules
 
 # license-checker is commonly installed to a user npm prefix (e.g. when the

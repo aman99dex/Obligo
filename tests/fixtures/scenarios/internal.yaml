@@ -1,0 +1,17 @@
+# Internal tooling: only your own employees use it, on your own infrastructure.
+deployment_model: internal
+runs_on_customer_hardware: false
+customers_see_ui: false
+customers_pay: false
+you_are_the_operator: true
+you_distribute_modified_version: false
+you_compete_with_vendor: false
+users_interact_over_network: false
+source_is_proprietary: true
+you_offer_as_managed_service: false
+you_compete_with_elastic: false
+modified_packages: []
+
+company:
+  employee_count: 50
+  total_funding_usd: 5000000

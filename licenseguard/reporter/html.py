@@ -1,13 +1,17 @@
+"""Renders a self-contained, dark-themed HTML report from a scan's findings
+— no external assets, so it can be emailed or dropped into a shared drive
+and still render correctly. See templates/report.html.j2 for the markup."""
+
 import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader
 
-from licenseguard.context import Context
-from licenseguard.evaluator import Finding
+from licenseguard.core.context import Context
+from licenseguard.core.evaluator import Finding
 from licenseguard.limitations import KNOWN_LIMITATIONS
-from licenseguard.sbom import SBOM
+from licenseguard.core.sbom import SBOM
 
 _TEMPLATES_DIR = Path(__file__).parent / "templates"
 

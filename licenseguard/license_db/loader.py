@@ -19,18 +19,32 @@ name fails loudly at startup instead of silently never triggering.
 """
 
 import fnmatch
+import types
+import typing
 from pathlib import Path
 from typing import Literal
 
 import yaml
 from pydantic import BaseModel, Field, ValidationError
 
-from licenseguard.context import Context
+from licenseguard.core.context import Context
 from licenseguard.errors import LicenseGuardError
 
 _RULES_DIR = Path(__file__).parent / "rules"
 _OPERATORS = {"lte", "lt", "gte", "gt", "eq", "ne"}
+_NUMERIC_TYPES = (int, float)
 _MISSING = object()
+
+
+def _is_numeric_type(field_type) -> bool:
+    if field_type in _NUMERIC_TYPES:
+        return True
+    origin = typing.get_origin(field_type)
+    if origin in (typing.Union, types.UnionType):
+        return any(
+            _is_numeric_type(arg) for arg in typing.get_args(field_type) if arg is not type(None)
+        )
+    return False
 
 
 class Tier(BaseModel):
@@ -52,6 +66,12 @@ class LicenseRule(BaseModel):
     name: str
     risk_tier: Literal["safe", "copyleft", "commercial", "unknown"]
     package_patterns: list[str] = Field(default_factory=list)
+    # Packages matching package_patterns but ALSO matching one of these are
+    # excluded from the rule — for monorepo siblings published under a
+    # different license from the same repo (e.g. hashicorp/consul/api ships
+    # MPL-2.0, not consul's own BSL-1.1, but a glob broad enough to catch
+    # consul's own internal subpackages also catches it).
+    package_exclude_patterns: list[str] = Field(default_factory=list)
     violations: list[Violation] = Field(default_factory=list)
     references: list[str] = Field(default_factory=list)
 
@@ -111,9 +131,10 @@ def context_matches(context: Context, condition: dict) -> bool:
     return True
 
 
-def _validate_dotted_path(dotted_key: str, rule_id: str) -> None:
+def _validate_dotted_path(dotted_key: str, rule_id: str):
     model = Context
     parts = dotted_key.split(".")
+    field_type = None
     for i, part in enumerate(parts):
         if part not in model.model_fields:
             raise LicenseGuardError(
@@ -128,16 +149,29 @@ def _validate_dotted_path(dotted_key: str, rule_id: str) -> None:
                     f"a nested object on {model.__name__}"
                 )
             model = field_type
+    return field_type
 
 
 def _validate_condition(condition: dict, rule_id: str) -> None:
     for dotted_key, expected in condition.items():
-        _validate_dotted_path(dotted_key, rule_id)
+        field_type = _validate_dotted_path(dotted_key, rule_id)
         if isinstance(expected, dict):
             if len(expected) != 1 or next(iter(expected)) not in _OPERATORS:
                 raise LicenseGuardError(
                     f"Rule '{rule_id}' condition on '{dotted_key}' must have exactly "
                     f"one operator key from {sorted(_OPERATORS)}, got {expected!r}"
+                )
+            # {lte, lt, gte, gt, eq, ne} are only meaningful for a numeric
+            # field — a rule like {deployment_model: {lte: 5}} would load
+            # cleanly here and only surface as a TypeError deep in
+            # _apply_operator the first time a real package reaches this
+            # condition, mid-scan. Fail loudly at rules-DB load time instead.
+            (operator,) = expected.keys()
+            if not _is_numeric_type(field_type):
+                raise LicenseGuardError(
+                    f"Rule '{rule_id}' condition on '{dotted_key}' uses numeric "
+                    f"operator '{operator}' but that field's type ({field_type}) "
+                    "isn't numeric"
                 )
 
 
@@ -182,11 +216,24 @@ def find_rule_by_id(rules: list[LicenseRule], license_id: str) -> LicenseRule | 
 def find_rules_for_package(
     rules: list[LicenseRule], package_name: str, license_id: str
 ) -> list[LicenseRule]:
+    # normalize() joins multi-license declarations with " OR " (e.g. real
+    # dual-licensed packages, or Debian copyright files aggregating several
+    # licenses across different files). Matching the compound string against
+    # a single rule.id always fails, silently dropping every component's
+    # obligations to an "uncatalogued" info finding. Evaluate each component
+    # independently instead — consistent with this tool's "prefer flagging
+    # over silently missing it" stance elsewhere (see the AGPL free-text
+    # fallback in license_normalize.py).
+    license_components = license_id.split(" OR ")
     matched = []
     for rule in rules:
         if rule.package_patterns:
-            if any(fnmatch.fnmatch(package_name, pat) for pat in rule.package_patterns):
+            name_matches = any(fnmatch.fnmatch(package_name, pat) for pat in rule.package_patterns)
+            excluded = any(
+                fnmatch.fnmatch(package_name, pat) for pat in rule.package_exclude_patterns
+            )
+            if name_matches and not excluded:
                 matched.append(rule)
-        elif rule.id == license_id:
+        elif rule.id in license_components:
             matched.append(rule)
     return matched

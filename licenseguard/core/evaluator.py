@@ -1,19 +1,28 @@
+"""
+The core of LicenseGuard: `evaluate()` takes an SBOM (what's installed) and
+a Context (how you deploy it) and produces `Finding`s by matching each
+package's license against the rules database (license_db/loader.py), then
+checking each matching rule's violation conditions against the Context.
+Findings for identical (rule, severity, message) collapse into one entry
+with an affected-package list, so 500 packages tripping the same rule don't
+produce 500 rows.
+"""
+
 import fnmatch
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from licenseguard.context import Context
+from licenseguard.core.context import Context
 from licenseguard.license_db.loader import (
     LicenseRule,
     Tier,
     context_matches,
     find_rules_for_package,
 )
-from licenseguard.license_normalize import normalize
-from licenseguard.sbom import SBOM, Package
-
-_SEVERITY_ORDER = {"critical": 0, "warning": 1, "info": 2, "unknown": 3}
+from licenseguard.core.license_normalize import UNRECOGNIZED_LICENSE, normalize
+from licenseguard.core.sbom import SBOM, Package
+from licenseguard.core.severity import SEVERITY_ORDER
 
 
 def _effective_context(context: Context, package: Package) -> Context:
@@ -75,7 +84,7 @@ def evaluate(sbom: SBOM, context: Context, rules: list[LicenseRule]) -> list[Fin
         matched_rules = find_rules_for_package(rules, package.name, license_id)
 
         if not matched_rules:
-            if license_id == "unknown":
+            if license_id == UNRECOGNIZED_LICENSE:
                 _add_pending(
                     pending,
                     rule_id="unknown",
@@ -121,7 +130,7 @@ def evaluate(sbom: SBOM, context: Context, rules: list[LicenseRule]) -> list[Fin
                     )
 
     findings = list(pending.values())
-    findings.sort(key=lambda f: _SEVERITY_ORDER[f.severity])
+    findings.sort(key=lambda f: SEVERITY_ORDER[f.severity])
     return findings
 
 

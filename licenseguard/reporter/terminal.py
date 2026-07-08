@@ -1,24 +1,16 @@
+"""Renders findings to a Rich terminal table (`render_terminal`, the CLI's
+default output) or a JSON payload (`render_json`, for `--format json`/CI
+pipelines). Both share the exit-code convention: 1 if any CRITICAL finding
+exists, 0 otherwise."""
+
 import json
 
 from rich.console import Console
 from rich.table import Table
 
-from licenseguard.evaluator import Finding
+from licenseguard.core.evaluator import Finding
 from licenseguard.limitations import KNOWN_LIMITATIONS
-
-_SEVERITY_STYLE = {
-    "critical": "bold red",
-    "warning": "bold yellow",
-    "info": "cyan",
-    "unknown": "dim white",
-}
-
-_SEVERITY_LABEL = {
-    "critical": "CRITICAL",
-    "warning": "WARNING",
-    "info": "INFO",
-    "unknown": "UNKNOWN",
-}
+from licenseguard.core.severity import SEVERITY_LABEL, SEVERITY_ORDER, SEVERITY_STYLE
 
 
 def render_json(findings: list[Finding], warnings: list[str] | None = None) -> str:
@@ -52,9 +44,9 @@ def render_terminal(
             table.add_column("Affected Packages")
             table.add_column("Message")
 
-            for finding in sorted(findings, key=lambda f: _severity_rank(f.severity)):
-                style = _SEVERITY_STYLE[finding.severity]
-                label = _SEVERITY_LABEL[finding.severity]
+            for finding in sorted(findings, key=lambda f: SEVERITY_ORDER[f.severity]):
+                style = SEVERITY_STYLE[finding.severity]
+                label = SEVERITY_LABEL[finding.severity]
                 packages = ", ".join(finding.affected_packages)
                 message = finding.message.strip()
                 if finding.eligible_tiers:
@@ -77,7 +69,3 @@ def render_terminal(
         console.print(f"\n[bold green]{summary} — exit 0[/bold green]")
 
     return 1 if critical else 0
-
-
-def _severity_rank(severity: str) -> int:
-    return {"critical": 0, "warning": 1, "info": 2, "unknown": 3}[severity]

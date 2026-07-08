@@ -11,9 +11,9 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from licenseguard.context import Context
-from licenseguard.evaluator import Finding
-from licenseguard.sbom import SBOM
+from licenseguard.core.context import Context
+from licenseguard.core.evaluator import Finding
+from licenseguard.core.sbom import SBOM
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS contexts (

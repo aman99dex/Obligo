@@ -1,0 +1,21 @@
+# You ship a forked/modified build of the image's software to customer
+# infrastructure as a paid product (the n8n-fork scenario this tool was
+# built to catch).
+deployment_model: distributed
+runs_on_customer_hardware: true
+customers_see_ui: true
+customers_pay: true
+you_are_the_operator: false
+you_distribute_modified_version: true
+you_compete_with_vendor: false
+users_interact_over_network: true
+source_is_proprietary: true
+you_offer_as_managed_service: false
+you_compete_with_elastic: false
+# Only the software you actually forked is "modified" — OS-level base-image
+# packages default to not-modified regardless (see modified_packages docs).
+modified_packages: ["n8n*"]
+
+company:
+  employee_count: 50
+  total_funding_usd: 5000000

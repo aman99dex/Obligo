@@ -1,3 +1,12 @@
+"""
+The data model every scanner produces and the evaluator consumes: a
+`Package` per dependency (name/version/license, which ecosystem it came
+from) rolled up into one `SBOM` per scan. Every scanner in scanner/ returns
+`list[Package]` or a full `SBOM` in exactly this shape, regardless of which
+external tool it shelled out to — this is the seam that keeps the evaluator
+ecosystem-agnostic.
+"""
+
 from datetime import datetime
 from typing import Literal
 
@@ -9,7 +18,9 @@ class Package(BaseModel):
     version: str | None = None
     raw_license: str | None = None
     license_id: str = ""
-    ecosystem: Literal["npm", "pip", "go", "docker", "os", "vendored"]
+    ecosystem: Literal[
+        "npm", "pip", "go", "composer", "cargo", "nuget", "bundler", "docker", "os", "vendored"
+    ]
     source: str
     path: str | None = None
 

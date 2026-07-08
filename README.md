@@ -37,9 +37,10 @@ a clear SUL §7 violation that no existing scanner would have caught.
 - **Copyleft with the right severity, not a blanket hammer**: GPL/AGPL are
   CRITICAL when your context matches; LGPL is a WARNING (static linking can't
   be detected from metadata alone); MPL is INFO (file-level copyleft only).
-- **Four scan surfaces**: local codebases (npm/pip/go), Docker images (via
-  Syft — works fully offline, no vulnerability DB needed), live servers over
-  SSH (direct or through a bastion two-hop), and Kubernetes namespaces.
+- **Four scan surfaces**: local codebases (npm/pip/go/cargo/bundler/composer/
+  nuget), Docker images (via Syft — works fully offline, no vulnerability DB
+  needed), live servers over SSH (direct or through a bastion two-hop), and
+  Kubernetes namespaces.
 - **Never silently clean.** Uncatalogued-but-recognized licenses become an
   INFO finding, not silence. Unrecognized license strings become an UNKNOWN
   finding. If SSH can't reach the Docker socket on a remote host, the scan
@@ -73,6 +74,10 @@ dependency, since these are independently-versioned CLI tools):
 | `pip-licenses` | Python codebase scanning | `pip install pip-licenses` |
 | `license-checker` | npm codebase scanning | `npm install -g license-checker` |
 | `go-licenses` | Go codebase scanning (optional — skipped cleanly if absent) | `go install github.com/google/go-licenses@latest` |
+| `cargo-license` | Rust codebase scanning (optional) | `cargo install cargo-license` |
+| `license_finder` | Ruby codebase scanning (optional) | `gem install license_finder` |
+| `composer` | PHP codebase scanning (optional) | `brew install composer` (or see getcomposer.org) |
+| `dotnet-project-licenses` | .NET codebase scanning (optional) | `dotnet tool install --global dotnet-project-licenses` |
 | `scancode` + `libmagic` | `--deep` vendored-license text detection (optional) | `pip install scancode-toolkit` + `brew install libmagic` |
 | `kubectl` | Kubernetes scanning | `brew install kubectl` |
 | `docker` | `--offline` local-image scanning | already required for most workflows |
@@ -184,28 +189,34 @@ that one package instead of over-reporting — a conservative default, but
 still worth double-checking `modified_packages` covers everything you
 actually changed.
 
-**Go monorepo package-pattern matching can over-match.** BSL-1.1's patterns
-(`*/hashicorp/consul/*`, etc.) are needed because syft reports Go packages by
-full module path (`github.com/hashicorp/terraform`), not bare name — but the
-same glob that correctly catches Terraform's own internal subpackages also
-catches sibling packages published from the same repo under a *different*
-license (e.g. `hashicorp/consul/api`, which is actually MPL-2.0). This is a
-deliberate over-flag-for-review tradeoff, not an oversight: false positives
-cost a few minutes of manual review, false negatives cost a real violation.
-Confirmed in a 50-target real-world corpus test: `grafana/grafana`,
-`prometheus`, `influxdb`, and `traefik` all import `hashicorp/consul/api` for
-service discovery and get incorrectly swept into a BSL-1.1 finding.
+**Go monorepo package-pattern matching is a per-case allowlist, not a
+structural fix.** BSL-1.1's patterns (`*/hashicorp/consul/*`, etc.) are
+needed because syft reports Go packages by full module path
+(`github.com/hashicorp/terraform`), not bare name — but the same glob that
+correctly catches Terraform's own internal subpackages also catches sibling
+packages published from the same repo under a *different* license. The
+confirmed real-world case (`hashicorp/consul/api`, actually MPL-2.0, swept
+into a false BSL-1.1 finding in `grafana/grafana`, `prometheus`, `influxdb`,
+and `traefik`) is now fixed via an explicit `package_exclude_patterns` entry
+on the BSL-1.1 rule. The residual risk runs the other direction: an
+as-yet-undiscovered sibling package under a different license would still be
+swept in until someone adds it to `package_exclude_patterns` — this closes
+known cases, it doesn't prevent new ones.
 
-**Multi-license package declarations are treated as OR, not AND.** Some
-packages declare multiple licenses covering *different files* within the same
-package (a Debian packaging convention — e.g. `libwmf`'s copyright file lists
-AGPL-3, GD, ISC, and LGPL-2 as covering different components). LicenseGuard
-joins these with "OR" semantics (pick any one), which is imprecise for what's
-actually an "AND" aggregate. In practice this errs toward flagging real
-restrictive components (as with libwmf's genuine AGPL-3.0 file, found inside
-the official `ruby` and `rust` Docker images) rather than hiding them, but the
-OR framing in the finding message doesn't capture the nuance that only some
-files carry that license.
+**Multi-license package declarations can't distinguish "pick one" from "all
+apply".** Some packages declare multiple licenses covering *different files*
+within the same package (a Debian packaging convention — e.g. `libwmf`'s
+copyright file lists AGPL-3, GD, ISC, and LGPL-2 as covering different
+components), while others offer a genuine choice between licenses (e.g. `MIT
+OR Apache-2.0`). LicenseGuard evaluates every component of a compound license
+against the rules database independently and reports whichever ones trigger a
+finding (0.3.0+ — previously the compound string matched no rule at all and
+silently degraded to an "uncatalogued" info finding). This correctly catches
+real obligations either way, including libwmf's genuine AGPL-3.0 file (found
+inside the official `ruby` and `rust` Docker images), but a finding's message
+still can't say whether "this license applies unless you chose the other
+option" or "this license applies to some files regardless of which other
+license you also see."
 
 **syft frequently returns no license metadata for compiled binaries.** The
 `redis` and `terraform` binaries both come back with `licenses: []` from
@@ -233,11 +244,26 @@ and does not check whether a given release has already converted.
 (this is intentional — see "never silently clean" above — but it does mean
 noise scales with codebase diversity).
 
-**Ecosystem coverage**: npm, pip, go (Priority 1 from the original research).
-No Composer (PHP), NuGet (.NET), Bundler (Ruby), Cargo (Rust), pub (Dart), or
-SPM (Swift) support yet — `scan codebase` silently skips ecosystems it
-doesn't recognize rather than erroring, which is convenient but means a
-Rust-heavy monorepo could return a suspiciously clean result.
+**Ecosystem coverage**: npm, pip, go, Cargo (Rust), Bundler (Ruby), Composer
+(PHP), NuGet (.NET). No pub (Dart) or SPM (Swift) support — neither has a
+per-dependency license CLI as mature as pip-licenses/license-checker/
+go-licenses, so rather than ship a weak approximation these are still
+unsupported. `scan codebase` silently skips ecosystems it doesn't recognize
+rather than erroring, which is convenient but means a Dart-heavy monorepo
+could return a suspiciously clean result.
+
+**NuGet and Composer scanners are implemented from documented tool behavior,
+not live-verified.** The Cargo (`cargo-license`) and Bundler
+(`license_finder`) scanners were built and verified against real tool
+output — that testing is what caught `license_finder`'s
+exit-1-on-unapproved-dependencies and banner-before-JSON behavior, neither
+obvious from its docs alone. The NuGet (`dotnet-project-licenses`) and
+Composer (`composer licenses`) scanners were written from documented output
+shapes only and haven't had the same live verification. Parsing is
+defensive — a shape surprise degrades to a warning and an empty result
+rather than a crash or a wrong-but-plausible package list — but treat
+findings from these two with extra scrutiny until verified against a real
+project.
 
 **SSH scanning needs Docker-group access on the remote host** to enumerate
 containers. If the SSH user can't reach the Docker socket, the tool prints a
@@ -273,9 +299,10 @@ Roughly in order of value-per-effort:
 3. **SPDX + CycloneDX export** alongside the existing JSON, satisfying the
    2025 CISA license-field requirement and enabling Dependency-Track
    ingestion (`POST /api/v1/bom`) as a team storage tier.
-4. **More ecosystems**: Composer, NuGet, Bundler, Cargo, pub, SPM — same
-   dispatcher pattern as `scan_npm`/`scan_pip`/`scan_go` in
-   `scanner/codebase.py`, ~30–50 lines each.
+4. ~~**More ecosystems**: Composer, NuGet, Bundler, Cargo.~~ Done in
+   0.3.0 — same dispatcher pattern as `scan_npm`/`scan_pip`/`scan_go`, now
+   in `scanner/manifests.py`. Still missing: pub (Dart), SPM (Swift) — no
+   per-dependency license CLI for either as mature as the other seven.
 5. **Version-aware license history** for packages known to have relicensed
    (Elasticsearch, Redis, MongoDB): store a version → license-family map per
    rule instead of a single static entry, so a scan can say "this specific

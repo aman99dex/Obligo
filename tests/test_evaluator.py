@@ -2,8 +2,10 @@ from datetime import datetime, timezone
 
 import pytest
 
-from licenseguard.evaluator import evaluate
-from licenseguard.sbom import SBOM, Package
+from licenseguard.core.evaluator import evaluate
+from licenseguard.core.license_normalize import UNRECOGNIZED_LICENSE
+from licenseguard.core.sbom import SBOM, Package
+from licenseguard.core.severity import SEVERITY_ORDER
 from tests.conftest import make_context
 
 
@@ -62,9 +64,40 @@ def test_agpl_not_triggered_when_not_network_interactive(rules):
 
 def test_unknown_license_produces_unknown_severity_finding(rules):
     ctx = make_context()
-    sbom = make_sbom(pkg("mystery-pkg", "unknown"))
+    sbom = make_sbom(pkg("mystery-pkg", UNRECOGNIZED_LICENSE))
     findings = evaluate(sbom, ctx, rules)
     assert any(f.severity == "unknown" for f in findings)
+
+
+def test_no_license_found_is_distinct_from_unrecognized_license(rules):
+    # A package with no declared license at all gets the dedicated
+    # NO-LICENSE-FOUND rule (context-driven severity), not the generic
+    # "unknown" bucket reserved for declared-but-unrecognized strings.
+    ctx = make_context(deployment_model="internal")
+    sbom = make_sbom(pkg("no-license-pkg", "NO-LICENSE-FOUND"))
+    findings = evaluate(sbom, ctx, rules)
+    assert any(f.rule_id == "NO-LICENSE-FOUND" and f.severity == "warning" for f in findings)
+    assert all(f.rule_id != "unknown" for f in findings)
+
+
+def test_no_license_found_escalates_to_critical_under_distribution(rules):
+    ctx = make_context(deployment_model="distributed", customers_pay=True)
+    sbom = make_sbom(pkg("no-license-pkg", "NO-LICENSE-FOUND"))
+    findings = evaluate(sbom, ctx, rules)
+    assert any(f.rule_id == "NO-LICENSE-FOUND" and f.severity == "critical" for f in findings)
+
+
+def test_no_declared_license_end_to_end_produces_no_license_found(rules):
+    # A package whose raw_license is None (the shape npm/cargo/syft actually
+    # report when nothing is declared) must reach the same NO-LICENSE-FOUND
+    # rule via normalize(), not just when the id is hand-set in a test.
+    ctx = make_context(deployment_model="saas", customers_pay=True)
+    pkg_no_license = Package(
+        name="mystery-pkg", version="1.0.0", raw_license=None, license_id="", ecosystem="npm", source="test"
+    )
+    sbom = make_sbom(pkg_no_license)
+    findings = evaluate(sbom, ctx, rules)
+    assert any(f.rule_id == "NO-LICENSE-FOUND" and f.severity == "critical" for f in findings)
 
 
 def test_lgpl_produces_warning_not_critical(rules):
@@ -117,7 +150,7 @@ def test_tier_eligibility_startup_tier_included_when_company_qualifies(rules):
 
 
 def test_tier_eligibility_excludes_startup_when_over_employee_threshold(rules):
-    from licenseguard.context import Company, Context
+    from licenseguard.core.context import Company, Context
 
     ctx = Context(
         deployment_model="distributed",
@@ -196,6 +229,27 @@ def test_bsl_does_not_match_sibling_hashicorp_packages(rules):
     sbom = make_sbom(pkg("github.com/hashicorp/terraform-plugin-go", "unknown", ecosystem="go"))
     findings = evaluate(sbom, ctx, rules)
     assert all(f.rule_id != "BSL-1.1" for f in findings)
+
+
+def test_bsl_excludes_consul_api_sibling_package(rules):
+    # "*/hashicorp/consul/*" is needed to catch consul's own internal
+    # subpackages, but genuinely does structurally match consul/api too —
+    # a standalone MPL-2.0 client library, confirmed bundled (and
+    # misclassified before package_exclude_patterns) in real scans of
+    # grafana/grafana, prometheus/prometheus, influxdata/influxdb, and
+    # traefik/traefik.
+    ctx = make_context(you_compete_with_vendor=True, you_distribute_modified_version=True)
+    sbom = make_sbom(pkg("github.com/hashicorp/consul/api", "MPL-2.0", ecosystem="go"))
+    findings = evaluate(sbom, ctx, rules)
+    assert all(f.rule_id != "BSL-1.1" for f in findings)
+    assert any(f.rule_id == "MPL-2.0" for f in findings)
+
+
+def test_bsl_still_matches_consul_own_internal_subpackages(rules):
+    ctx = make_context(you_compete_with_vendor=True)
+    sbom = make_sbom(pkg("github.com/hashicorp/consul/internal/foo", "unknown", ecosystem="go"))
+    findings = evaluate(sbom, ctx, rules)
+    assert any(f.severity == "critical" and f.rule_id == "BSL-1.1" for f in findings)
 
 
 def test_vendored_license_always_warns_regardless_of_context(rules):
@@ -306,6 +360,32 @@ def test_mixed_ecosystem_sbom_only_flags_appropriately(rules):
     assert "GPL-3.0" not in critical_rule_ids  # bash (os, unlisted) suppressed
 
 
+def test_compound_license_id_triggers_the_restrictive_components_rule(rules):
+    # "MIT OR GPL-2.0" is what normalize() produces for a real dual-licensed
+    # package. Before the find_rules_for_package fix, this compound string
+    # matched no rule at all (rule.id == license_id was always False) and
+    # silently degraded to an info-level "uncatalogued" finding, hiding the
+    # real GPL-2.0 copyleft exposure.
+    ctx = make_context(
+        deployment_model="distributed",
+        source_is_proprietary=True,
+        you_distribute_modified_version=True,
+    )
+    sbom = make_sbom(pkg("dual-licensed-lib", "MIT OR GPL-2.0"))
+    findings = evaluate(sbom, ctx, rules)
+    gpl2 = next((f for f in findings if f.rule_id == "GPL-2.0"), None)
+    assert gpl2 is not None
+    assert gpl2.severity == "critical"
+    assert "dual-licensed-lib" in gpl2.affected_packages
+
+
+def test_compound_license_id_with_all_safe_components_stays_safe(rules):
+    ctx = make_context(deployment_model="distributed", source_is_proprietary=True)
+    sbom = make_sbom(pkg("mit-or-apache-lib", "MIT OR Apache-2.0"))
+    findings = evaluate(sbom, ctx, rules)
+    assert all(f.severity != "critical" for f in findings)
+
+
 def test_findings_sorted_critical_first(rules):
     ctx = make_context(
         deployment_model="distributed",
@@ -320,5 +400,12 @@ def test_findings_sorted_critical_first(rules):
     )
     findings = evaluate(sbom, ctx, rules)
     severities = [f.severity for f in findings]
-    assert severities == sorted(severities, key=lambda s: {"critical": 0, "warning": 1, "info": 2, "unknown": 3}[s])
+    assert severities == sorted(severities, key=lambda s: SEVERITY_ORDER[s])
     assert severities[0] == "critical"
+
+
+def test_unknown_severity_outranks_info(rules):
+    # "unknown" (couldn't parse the license string at all) is a bigger blind
+    # spot than "info" (a recognized license just not yet in the rules DB) —
+    # it must sort first.
+    assert SEVERITY_ORDER["unknown"] < SEVERITY_ORDER["info"]

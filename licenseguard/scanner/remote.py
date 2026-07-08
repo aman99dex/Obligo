@@ -17,8 +17,8 @@ from pathlib import Path
 import paramiko
 
 from licenseguard.errors import LicenseGuardError
-from licenseguard.license_normalize import normalize
-from licenseguard.sbom import SBOM, Package
+from licenseguard.core.license_normalize import normalize
+from licenseguard.core.sbom import SBOM, Package
 from licenseguard.scanner.docker_image import scan_docker_image
 
 logger = logging.getLogger(__name__)
@@ -31,6 +31,16 @@ class SSHEndpoint:
     port: int = 22
     key_path: str | None = None
     password: str | None = None
+
+
+def parse_ssh_target(value: str) -> tuple[str, str]:
+    """Splits a "user@host" CLI argument into (username, host). Raises
+    ValueError (not a CLI-specific exception — this module has no Typer/Rich
+    dependency) if there's no "@"; the CLI layer maps that to a clean exit."""
+    if "@" not in value:
+        raise ValueError(f"must be in the form user@host, got: {value!r}")
+    user, _, host = value.partition("@")
+    return user, host
 
 
 def check_key_permissions(key_path: str) -> None:
@@ -167,6 +177,11 @@ def _docker_images(client: paramiko.SSHClient, username: str) -> list[str]:
 
 
 def _system_packages(client: paramiko.SSHClient) -> list[Package]:
+    # dpkg -l / rpm -qa / a bare package.json dependency list give no license
+    # info at all, unlike the manifest-based scanners — normalize(None)
+    # rather than hardcoding a literal "unknown" string keeps this on the
+    # same NO-LICENSE-FOUND path (with its context-driven severity) as every
+    # other "we have zero license info" case in the codebase.
     deb_output = _run(client, "dpkg -l --no-pager 2>/dev/null | awk '$1==\"ii\"{print $2, $3}'")
     packages = []
     if deb_output.strip():
@@ -179,7 +194,7 @@ def _system_packages(client: paramiko.SSHClient) -> list[Package]:
                         name=name,
                         version=version,
                         raw_license=None,
-                        license_id="unknown",
+                        license_id=normalize(None),
                         ecosystem="os",
                         source="dpkg",
                     )
@@ -196,7 +211,7 @@ def _system_packages(client: paramiko.SSHClient) -> list[Package]:
                     name=name,
                     version=version,
                     raw_license=None,
-                    license_id="unknown",
+                    license_id=normalize(None),
                     ecosystem="os",
                     source="rpm",
                 )
@@ -240,7 +255,7 @@ def _remote_package_json_files(client: paramiko.SSHClient) -> list[Package]:
                     name=dep_name,
                     version=str(dep_version),
                     raw_license=None,
-                    license_id="unknown",
+                    license_id=normalize(None),
                     ecosystem="npm",
                     source=path,
                 )

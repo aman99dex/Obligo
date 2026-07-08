@@ -32,32 +32,37 @@ KNOWN_LIMITATIONS: list[Limitation] = [
     ),
     Limitation(
         id="go-monorepo-overmatch",
-        summary="Go monorepo package-pattern matching can over-match",
+        summary="Go monorepo package-pattern matching is a per-case allowlist, not a structural fix",
         detail=(
             "BSL-1.1's patterns (`*/hashicorp/consul/*`, etc.) are needed because "
             "syft reports Go packages by full module path, not bare name — but the "
             "same glob that correctly catches Terraform's own internal subpackages "
             "also catches sibling packages published from the same repo under a "
-            "different license (e.g. `hashicorp/consul/api`, which is actually "
-            "MPL-2.0). Deliberate over-flag-for-review tradeoff, not an oversight. "
-            "Confirmed in real-world testing: grafana/grafana, prometheus, influxdb, "
-            "and traefik all import hashicorp/consul/api for service discovery and "
-            "get incorrectly swept into a BSL-1.1 finding as a result."
+            "different license. The confirmed real-world case (`hashicorp/consul/api`, "
+            "actually MPL-2.0, swept into a false BSL-1.1 finding in grafana/grafana, "
+            "prometheus, influxdb, and traefik) is now fixed via an explicit "
+            "`package_exclude_patterns` entry on the BSL-1.1 rule. The residual risk "
+            "runs the other direction: an as-yet-undiscovered sibling package under a "
+            "different license would still be swept in until someone adds it to "
+            "`package_exclude_patterns`."
         ),
     ),
     Limitation(
         id="multi-license-and-vs-or",
-        summary="Multi-license package declarations are treated as OR, not AND",
+        summary="Multi-license findings can't distinguish 'pick one' from 'all apply'",
         detail=(
             "Some packages declare multiple licenses covering *different files* "
             "within the same package (a Debian packaging convention — e.g. "
             "`libwmf`'s copyright file lists AGPL-3, GD, ISC, and LGPL-2 as covering "
-            "different components). LicenseGuard joins these with 'OR' semantics "
-            "(pick any one), which is imprecise for what's actually an 'AND' "
-            "aggregate. In practice this errs toward flagging real restrictive "
-            "components (as with libwmf's genuine AGPL-3.0 file) rather than hiding "
-            "them, but the OR framing in the finding message doesn't capture the "
-            "nuance that only some files carry that license."
+            "different components), while others offer a genuine choice between "
+            "licenses (e.g. `MIT OR Apache-2.0`). LicenseGuard evaluates every "
+            "component of a compound license against the rules database "
+            "independently and reports whichever ones trigger a finding — this "
+            "correctly catches real obligations either way (previously the compound "
+            "string matched no rule at all and silently degraded to an 'uncatalogued' "
+            "info finding). What's still missing: a finding's message can't say "
+            "whether the license applies unconditionally (Debian aggregate) or only "
+            "if you didn't choose the other option (genuine dual license)."
         ),
     ),
     Limitation(
@@ -103,12 +108,32 @@ KNOWN_LIMITATIONS: list[Limitation] = [
     ),
     Limitation(
         id="limited-ecosystems",
-        summary="Ecosystem coverage: npm, pip, go only",
+        summary="Ecosystem coverage: npm, pip, go, cargo, bundler, composer, nuget",
         detail=(
-            "No Composer (PHP), NuGet (.NET), Bundler (Ruby), Cargo (Rust), pub "
-            "(Dart), or SPM (Swift) support yet — `scan codebase` silently skips "
-            "ecosystems it doesn't recognize rather than erroring, so a Rust-heavy "
-            "monorepo could return a suspiciously clean result."
+            "No pub (Dart) or SPM (Swift) support — neither has a per-dependency "
+            "license CLI as mature as pip-licenses/license-checker/go-licenses, so "
+            "rather than ship a weak approximation these are still unsupported. "
+            "`scan codebase` silently skips ecosystems it doesn't recognize rather "
+            "than erroring, so a Dart-heavy monorepo could return a suspiciously "
+            "clean result."
+        ),
+    ),
+    Limitation(
+        id="nuget-composer-scanners-unverified",
+        summary="NuGet and Composer scanners are implemented from documented tool behavior, not live-verified",
+        detail=(
+            "The Cargo (`cargo-license`) and Bundler (`license_finder`) scanners "
+            "were built and verified against real tool output — that testing is "
+            "what caught license_finder's exit-1-on-unapproved-dependencies and "
+            "banner-before-JSON behavior, neither of which is obvious from its "
+            "docs alone. The NuGet (`dotnet-project-licenses`) and Composer "
+            "(`composer licenses`) scanners were written from documented output "
+            "shapes only (no .NET SDK/PHP toolchain in the environment they were "
+            "developed in) and have not had the same live verification. Parsing "
+            "is defensive — a real-world shape surprise degrades to a warning and "
+            "an empty result rather than a crash or a wrong-but-plausible package "
+            "list — but treat findings from these two specifically with extra "
+            "scrutiny until verified against a real project."
         ),
     ),
     Limitation(

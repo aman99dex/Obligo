@@ -1,3 +1,12 @@
+"""
+Docker image scanning via Syft — works fully offline against a local image
+or directly against a registry, no vulnerability DB needed. `_map_ecosystem`
+is the seam between syft's artifact-type vocabulary and LicenseGuard's own
+ecosystem labels (Package.ecosystem); it's also what routes OS-level/binary
+artifacts to the "os" ecosystem so evaluator.py's modified-version exemption
+applies to them (see _effective_context in core/evaluator.py).
+"""
+
 import json
 import logging
 import re
@@ -6,8 +15,8 @@ import subprocess
 from datetime import datetime, timezone
 
 from licenseguard.errors import LicenseGuardError
-from licenseguard.license_normalize import normalize
-from licenseguard.sbom import SBOM, Package
+from licenseguard.core.license_normalize import normalize
+from licenseguard.core.sbom import SBOM, Package
 
 logger = logging.getLogger(__name__)
 
@@ -17,7 +26,11 @@ _REGISTRY_PATTERNS = {
     "acr": re.compile(r"^[\w-]+\.azurecr\.io/"),
 }
 
-_OS_PACKAGE_TYPES = {"apk", "deb", "rpm"}
+# "binary" covers base-image binaries syft can only fingerprint by content
+# (e.g. busybox) — these ship as part of the OS image, not something a user
+# forked, so they get the same "os" treatment as apk/deb/rpm packages for
+# _effective_context's modified-version exemption (see evaluator.py).
+_OS_PACKAGE_TYPES = {"apk", "deb", "rpm", "binary"}
 
 
 def detect_private_registry(image_ref: str) -> str | None:
@@ -113,6 +126,14 @@ def _map_ecosystem(artifact_type: str) -> str:
         return "pip"
     if artifact_type in ("go-module",):
         return "go"
+    if artifact_type in ("php-composer",):
+        return "composer"
+    if artifact_type in ("rust-crate",):
+        return "cargo"
+    if artifact_type in ("dotnet",):
+        return "nuget"
+    if artifact_type in ("gem",):
+        return "bundler"
     if artifact_type in _OS_PACKAGE_TYPES:
         return "os"
     return "docker"

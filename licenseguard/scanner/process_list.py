@@ -14,7 +14,7 @@ import subprocess
 from datetime import datetime, timezone
 
 from licenseguard.errors import LicenseGuardError
-from licenseguard.sbom import SBOM, Package
+from licenseguard.core.sbom import SBOM, Package
 from licenseguard.scanner.docker_image import scan_docker_image
 
 logger = logging.getLogger(__name__)

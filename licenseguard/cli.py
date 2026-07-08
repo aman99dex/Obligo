@@ -1,3 +1,11 @@
+"""
+Typer CLI: command declarations and presentation only (argument parsing,
+Rich console output, exit codes). Business logic lives elsewhere — scanning
+in scanner/, evaluation in core/evaluator.py, rendering in reporter/, rule
+authoring in rules_wizard.py — so any of it is usable without going through
+a terminal (see scripts/corpus_scan.py for an example).
+"""
+
 import shutil
 from pathlib import Path
 from typing import Optional
@@ -7,19 +15,21 @@ from jinja2 import Environment, FileSystemLoader
 from rich.console import Console
 from rich.table import Table
 
-from licenseguard.context import load_context
+from licenseguard.core.context import load_context
 from licenseguard.errors import LicenseGuardError
-from licenseguard.evaluator import evaluate
-from licenseguard.license_db.loader import load_rules
+from licenseguard.core.evaluator import evaluate
+from licenseguard.license_db.loader import find_rule_by_id, load_rules
+from licenseguard.core.severity import SEVERITY_STYLE
 from licenseguard.reporter.html import render_html
 from licenseguard.reporter.terminal import render_json, render_terminal
 from licenseguard.scanner.codebase import scan_codebase
 from licenseguard.scanner.docker_image import scan_docker_image
 from licenseguard.scanner.process_list import scan_k8s
-from licenseguard.scanner.remote import scan_ssh
+from licenseguard.scanner.remote import parse_ssh_target, scan_ssh
 from licenseguard.storage import list_scan_runs, record_scan
 from licenseguard.bundle import check_local_image_exists, create_bundle, local_image_ref
 from licenseguard.limitations import KNOWN_LIMITATIONS
+from licenseguard.rules_wizard import run_wizard
 from licenseguard import __version__
 
 
@@ -70,7 +80,18 @@ def init(
 @app.command()
 def doctor():
     """Check that external scanning tools are installed."""
-    tools = ["syft", "pip-licenses", "license-checker", "go-licenses", "scancode", "kubectl"]
+    tools = [
+        "syft",
+        "pip-licenses",
+        "license-checker",
+        "go-licenses",
+        "cargo-license",
+        "license_finder",
+        "composer",
+        "dotnet-project-licenses",
+        "scancode",
+        "kubectl",
+    ]
     table = Table()
     table.add_column("Tool")
     table.add_column("Status")
@@ -81,6 +102,10 @@ def doctor():
         "pip-licenses": "pip install pip-licenses",
         "license-checker": "npm install -g license-checker",
         "go-licenses": "go install github.com/google/go-licenses@latest",
+        "cargo-license": "cargo install cargo-license",
+        "license_finder": "gem install license_finder",
+        "composer": "brew install composer (or see getcomposer.org)",
+        "dotnet-project-licenses": "dotnet tool install --global dotnet-project-licenses",
         "scancode": "pip install scancode-toolkit (also requires: brew install libmagic)",
         "kubectl": "brew install kubectl",
     }
@@ -178,6 +203,28 @@ def _report(sbom, context, fmt: str, output: Optional[Path], quiet: bool) -> int
     return render_terminal(findings, sbom.scan_target, quiet=quiet, console=console)
 
 
+def _run_scan_command(scan_fn, ctx, fmt: str, output: Optional[Path], quiet: bool):
+    """
+    Shared scaffolding for every `scan *` command: run `scan_fn()` (mapping
+    a LicenseGuardError to a clean exit-2 instead of a traceback), then
+    report and exit with the evaluator's exit code. `scan_fn` takes no
+    arguments — command-specific scan arguments and any scan-specific side
+    effects (e.g. the compose-images notice below) are captured in a
+    closure at the call site. Context is loaded by the caller, not here —
+    scan_ssh_cmd needs it validated before its target/bastion parsing and
+    password prompt, so every command loads it first, uniformly. Always
+    raises typer.Exit; never returns.
+    """
+    try:
+        sbom = scan_fn()
+    except LicenseGuardError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=2)
+
+    exit_code = _report(sbom, ctx, fmt, output, quiet)
+    raise typer.Exit(code=exit_code)
+
+
 @scan_app.command("codebase")
 def scan_codebase_cmd(
     path: Path = typer.Argument(...),
@@ -189,22 +236,19 @@ def scan_codebase_cmd(
         False, "--deep", help="Also run ScanCode text-detection on vendored/undeclared files (slower)"
     ),
 ):
-    """Scan a local codebase directory (npm/pip/go)."""
+    """Scan a local codebase directory (npm/pip/go/cargo/bundler/composer/nuget)."""
     ctx = _load_context_or_exit(context)
-    try:
+
+    def do_scan():
         sbom = scan_codebase(path, deep=deep)
-    except LicenseGuardError as exc:
-        console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(code=2)
+        if sbom.compose_images and not quiet:
+            console.print(
+                f"[yellow]Found docker-compose.yml referencing: {', '.join(sbom.compose_images)}. "
+                f"Run `licenseguard scan docker <image>` to scan these.[/yellow]"
+            )
+        return sbom
 
-    if sbom.compose_images and not quiet:
-        console.print(
-            f"[yellow]Found docker-compose.yml referencing: {', '.join(sbom.compose_images)}. "
-            f"Run `licenseguard scan docker <image>` to scan these.[/yellow]"
-        )
-
-    exit_code = _report(sbom, ctx, fmt, output, quiet)
-    raise typer.Exit(code=exit_code)
+    _run_scan_command(do_scan, ctx, fmt, output, quiet)
 
 
 @scan_app.command("docker")
@@ -220,17 +264,15 @@ def scan_docker_cmd(
 ):
     """Scan a Docker image via syft."""
     ctx = _load_context_or_exit(context)
-    try:
-        if offline:
-            check_local_image_exists(image)
-            image = local_image_ref(image)
-        sbom = scan_docker_image(image)
-    except LicenseGuardError as exc:
-        console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(code=2)
 
-    exit_code = _report(sbom, ctx, fmt, output, quiet)
-    raise typer.Exit(code=exit_code)
+    def do_scan():
+        target = image
+        if offline:
+            check_local_image_exists(target)
+            target = local_image_ref(target)
+        return scan_docker_image(target)
+
+    _run_scan_command(do_scan, ctx, fmt, output, quiet)
 
 
 @bundle_app.command("create")
@@ -247,11 +289,11 @@ def bundle_create(
 
 
 def _split_user_host(value: str, flag_name: str) -> tuple[str, str]:
-    if "@" not in value:
-        console.print(f"[red]{flag_name} must be in the form user@host, got: {value}[/red]")
+    try:
+        return parse_ssh_target(value)
+    except ValueError as exc:
+        console.print(f"[red]{flag_name} {exc}[/red]")
         raise typer.Exit(code=2)
-    user, _, host = value.partition("@")
-    return user, host
 
 
 @scan_app.command("ssh")
@@ -286,8 +328,8 @@ def scan_ssh_cmd(
     if bastion:
         bastion_username, bastion_host = _split_user_host(bastion, "--bastion")
 
-    try:
-        sbom = scan_ssh(
+    def do_scan():
+        return scan_ssh(
             host=host,
             username=username,
             port=port,
@@ -297,12 +339,8 @@ def scan_ssh_cmd(
             bastion_username=bastion_username,
             target_key_path=target_key,
         )
-    except LicenseGuardError as exc:
-        console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(code=2)
 
-    exit_code = _report(sbom, ctx, fmt, output, quiet)
-    raise typer.Exit(code=exit_code)
+    _run_scan_command(do_scan, ctx, fmt, output, quiet)
 
 
 @scan_app.command("k8s")
@@ -316,14 +354,14 @@ def scan_k8s_cmd(
 ):
     """Scan container images running in a Kubernetes namespace (or all namespaces)."""
     ctx = _load_context_or_exit(context)
-    try:
-        sbom = scan_k8s(namespace=namespace, kubeconfig=kubeconfig)
-    except LicenseGuardError as exc:
-        console.print(f"[red]{exc}[/red]")
-        raise typer.Exit(code=2)
+    _run_scan_command(lambda: scan_k8s(namespace=namespace, kubeconfig=kubeconfig), ctx, fmt, output, quiet)
 
-    exit_code = _report(sbom, ctx, fmt, output, quiet)
-    raise typer.Exit(code=exit_code)
+
+@db_app.command("add")
+def db_add():
+    """Interactively build a new license rule by answering Y/N questions —
+    no YAML required. Saved to license_db/rules/custom.yaml."""
+    run_wizard()
 
 
 @db_app.command("list")
@@ -345,7 +383,7 @@ def db_list():
 def db_show(license_id: str = typer.Argument(...)):
     """Show full rules for one license."""
     rules = load_rules()
-    rule = next((r for r in rules if r.id == license_id), None)
+    rule = find_rule_by_id(rules, license_id)
     if rule is None:
         console.print(f"[red]License {license_id} not found in database.[/red]")
         raise typer.Exit(code=2)
@@ -360,9 +398,7 @@ def db_show(license_id: str = typer.Argument(...)):
         return
 
     for violation in rule.violations:
-        color = {"critical": "red", "warning": "yellow", "info": "cyan", "safe": "green"}[
-            violation.severity
-        ]
+        color = SEVERITY_STYLE[violation.severity]
         console.print(f"\n[{color}]{violation.severity.upper()}[/{color}] — condition: {violation.condition}")
         console.print(violation.message.strip())
         if violation.remediation:

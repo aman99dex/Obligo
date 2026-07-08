@@ -1,0 +1,17 @@
+# B2B SaaS: your own servers, paying customers access via browser/API.
+deployment_model: saas
+runs_on_customer_hardware: false
+customers_see_ui: true
+customers_pay: true
+you_are_the_operator: true
+you_distribute_modified_version: false
+you_compete_with_vendor: false
+users_interact_over_network: true
+source_is_proprietary: true
+you_offer_as_managed_service: false
+you_compete_with_elastic: false
+modified_packages: []
+
+company:
+  employee_count: 50
+  total_funding_usd: 5000000

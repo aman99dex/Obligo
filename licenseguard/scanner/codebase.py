@@ -1,3 +1,12 @@
+"""
+Local-codebase scanning: finds every ecosystem manifest in a project
+(recursively — see _find_manifest_dirs), dispatches each to its scanner in
+scanner/manifests.py, and merges the results into one SBOM. Also handles two
+scanning concerns that aren't per-ecosystem: docker-compose image extraction
+(so `scan codebase` can tell you which images to also `scan docker`) and the
+optional ScanCode vendored-license text-detection pass.
+"""
+
 import json
 import logging
 import shutil
@@ -8,155 +17,81 @@ from pathlib import Path
 
 import yaml
 
+from licenseguard.core.license_normalize import normalize
+from licenseguard.core.sbom import SBOM, Package
+from licenseguard.scanner.manifests import (
+    scan_bundler,
+    scan_cargo,
+    scan_composer,
+    scan_go,
+    scan_npm,
+    scan_nuget,
+    scan_pip,
+)
 from licenseguard.errors import LicenseGuardError
-from licenseguard.license_normalize import normalize
-from licenseguard.sbom import SBOM, Package
 
 logger = logging.getLogger(__name__)
 
 _IGNORED_DIRS = {"node_modules", ".venv", "venv", ".git", "__pycache__", "dist", "build"}
 
+_MANIFEST_FILES = {
+    "npm": ("package.json",),
+    "pip": ("requirements.txt", "pyproject.toml", "setup.py"),
+    "go": ("go.mod",),
+    "cargo": ("Cargo.toml",),
+    "bundler": ("Gemfile",),
+    "composer": ("composer.json",),
+    "nuget": ("packages.config",),
+}
 
-def scan_npm(project_path: Path) -> list[Package]:
-    package_json = project_path / "package.json"
-    try:
-        json.loads(package_json.read_text())
-    except json.JSONDecodeError as exc:
-        raise LicenseGuardError(
-            f"{package_json} is not valid JSON ({exc}). license-checker would "
-            "silently report zero packages for this — fix the manifest and re-scan."
-        ) from exc
+_NUGET_GLOB_PATTERNS = ("*.csproj", "*.sln")
 
-    if shutil.which("license-checker") is None:
-        logger.warning("license-checker not found on PATH — skipping npm scan")
-        return []
-
-    result = subprocess.run(
-        ["license-checker", "--json"],
-        cwd=project_path,
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        raise LicenseGuardError(
-            f"license-checker failed in {project_path}:\n{result.stderr.strip()}"
-        )
-
-    data = json.loads(result.stdout or "{}")
-    packages = []
-    for key, info in data.items():
-        name, _, version = key.rpartition("@")
-        name = name or key
-        raw_license = info.get("licenses")
-        if isinstance(raw_license, list):
-            raw_license = " OR ".join(raw_license)
-        packages.append(
-            Package(
-                name=name,
-                version=version or None,
-                raw_license=raw_license,
-                license_id=normalize(raw_license),
-                ecosystem="npm",
-                source=str(project_path),
-                path=info.get("path"),
-            )
-        )
-    return packages
+# Maps each ecosystem to (scanner function, human-readable tool name shown
+# in the SBOM's `scanner` field). Add a new ecosystem by: adding its
+# manifest filename(s) to _MANIFEST_FILES above, its scan_<ecosystem>()
+# function to scanner/manifests.py, and an entry here.
+_SCANNERS = {
+    "npm": (scan_npm, "license-checker"),
+    "pip": (scan_pip, "pip-licenses"),
+    "go": (scan_go, "go-licenses"),
+    "cargo": (scan_cargo, "cargo-license"),
+    "bundler": (scan_bundler, "license_finder"),
+    "composer": (scan_composer, "composer"),
+    "nuget": (scan_nuget, "dotnet-project-licenses"),
+}
 
 
-def _target_python(project_path: Path) -> str | None:
-    """Finds the project's own interpreter so pip-licenses inspects the
-    packages actually installed for this project, not whatever environment
-    LicenseGuard itself happens to be running in."""
-    for candidate in (project_path / ".venv" / "bin" / "python", project_path / "venv" / "bin" / "python"):
-        if candidate.exists():
-            return str(candidate)
-    return None
-
-
-def scan_pip(project_path: Path) -> list[Package]:
-    if shutil.which("pip-licenses") is None:
-        logger.warning("pip-licenses not found on PATH — skipping pip scan")
-        return []
-
-    cmd = ["pip-licenses", "--format=json", "--with-urls"]
-    target_python = _target_python(project_path)
-    if target_python:
-        cmd += ["--python", target_python]
-    else:
-        logger.warning(
-            "No .venv found in %s — pip-licenses will inspect the current "
-            "interpreter's environment instead, which may not reflect this "
-            "project's actual dependencies.",
-            project_path,
-        )
-
-    result = subprocess.run(
-        cmd,
-        cwd=project_path,
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        raise LicenseGuardError(
-            f"pip-licenses failed in {project_path}:\n{result.stderr.strip()}"
-        )
-
-    data = json.loads(result.stdout or "[]")
-    packages = []
-    for entry in data:
-        raw_license = entry.get("License")
-        packages.append(
-            Package(
-                name=entry.get("Name", "unknown"),
-                version=entry.get("Version"),
-                raw_license=raw_license,
-                license_id=normalize(raw_license),
-                ecosystem="pip",
-                source=str(project_path),
-                path=None,
-            )
-        )
-    return packages
-
-
-def scan_go(project_path: Path) -> list[Package]:
-    if shutil.which("go-licenses") is None:
-        logger.warning("go-licenses not found on PATH — skipping go scan")
-        return []
-
-    result = subprocess.run(
-        ["go-licenses", "csv", "./..."],
-        cwd=project_path,
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        logger.warning(
-            "go-licenses exited non-zero in %s — skipping go scan (%s)",
-            project_path,
-            result.stderr.strip(),
-        )
-        return []
-
-    packages = []
-    for line in result.stdout.splitlines():
-        parts = line.strip().split(",")
-        if len(parts) != 3:
+def _find_manifest_dirs(root: Path) -> dict[str, list[Path]]:
+    """
+    Depth-first walk collecting, for each ecosystem, every directory
+    containing that ecosystem's manifest. A monorepo with manifests nested
+    under subdirectories (frontend/package.json, backend/requirements.txt,
+    services/x/go.mod, nothing at root) previously produced a silently
+    "clean" scan since only the project root itself was ever checked.
+    """
+    found: dict[str, list[Path]] = {eco: [] for eco in _MANIFEST_FILES}
+    stack = [root]
+    while stack:
+        current = stack.pop()
+        try:
+            for eco, names in _MANIFEST_FILES.items():
+                if eco == "nuget":
+                    continue
+                if any((current / name).exists() for name in names):
+                    found[eco].append(current)
+            # NuGet has no single fixed manifest filename — packages.config
+            # (legacy) or any *.csproj/*.sln (PackageReference-style, the
+            # modern default).
+            has_nuget = any(
+                (current / name).exists() for name in _MANIFEST_FILES["nuget"]
+            ) or any(list(current.glob(pattern)) for pattern in _NUGET_GLOB_PATTERNS)
+            if has_nuget:
+                found["nuget"].append(current)
+            children = [c for c in current.iterdir() if c.is_dir() and c.name not in _IGNORED_DIRS]
+        except (PermissionError, OSError):
             continue
-        module_path, _url, raw_license = parts
-        packages.append(
-            Package(
-                name=module_path,
-                version=None,
-                raw_license=raw_license,
-                license_id=normalize(raw_license),
-                ecosystem="go",
-                source=str(project_path),
-                path=None,
-            )
-        )
-    return packages
+        stack.extend(children)
+    return found
 
 
 def extract_compose_images(compose_path: Path) -> list[str]:
@@ -235,20 +170,14 @@ def scan_codebase(project_path: Path, deep: bool = False) -> SBOM:
     packages: list[Package] = []
     scanners_used = []
 
-    if (project_path / "package.json").exists():
-        packages.extend(scan_npm(project_path))
-        scanners_used.append("license-checker")
+    manifest_dirs = _find_manifest_dirs(project_path)
 
-    if any(
-        (project_path / f).exists()
-        for f in ("requirements.txt", "pyproject.toml", "setup.py")
-    ):
-        packages.extend(scan_pip(project_path))
-        scanners_used.append("pip-licenses")
-
-    if (project_path / "go.mod").exists():
-        packages.extend(scan_go(project_path))
-        scanners_used.append("go-licenses")
+    for eco, (scan_fn, tool_name) in _SCANNERS.items():
+        dirs = manifest_dirs[eco]
+        for manifest_dir in dirs:
+            packages.extend(scan_fn(manifest_dir))
+        if dirs:
+            scanners_used.append(tool_name)
 
     if deep:
         packages.extend(scan_vendored_licenses(project_path))
@@ -263,7 +192,8 @@ def scan_codebase(project_path: Path, deep: bool = False) -> SBOM:
     if not scanners_used and not compose_images:
         logger.warning(
             "No recognized package manifest (package.json, requirements.txt, "
-            "pyproject.toml, setup.py, go.mod) found in %s",
+            "pyproject.toml, setup.py, go.mod, Cargo.toml, Gemfile, "
+            "composer.json, packages.config/*.csproj/*.sln) found in %s",
             project_path,
         )
 

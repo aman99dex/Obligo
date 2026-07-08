@@ -1,8 +1,20 @@
 """
 Normalizes raw license strings reported by license-checker, pip-licenses, and
 syft into canonical ids matching those used in the license_db rules. Never
-raises and never returns None — unmappable input becomes "unknown" so
-downstream code can always safely compare license_id strings.
+raises and never returns None.
+
+Two distinct "we don't have a real license id" outcomes, on purpose:
+- "NO-LICENSE-FOUND": no license was ever declared (raw value is None/empty,
+  or one of the specific tokens tools use to mean exactly that, e.g.
+  pip-licenses' literal "UNKNOWN"). Legally this is arguably the bigger
+  exposure of the two — no license granted typically means no usage rights
+  granted at all — so it gets its own rule in license_db/rules/no_license.yaml
+  with context-driven severity, instead of disappearing into a generic
+  low-priority bucket.
+- "UNRECOGNIZED-LICENSE": something WAS declared, but normalize() doesn't
+  recognize it (garbled text, an unmodeled license). Handled generically in
+  evaluator.py under the "unknown" severity. Deliberately not the bare word
+  "unknown" as its own canonical id — see UNRECOGNIZED_LICENSE below.
 """
 
 import re
@@ -44,6 +56,7 @@ _ALIASES = {
     "gpl v2": "GPL-2.0",
     "gnu general public license v2.0": "GPL-2.0",
     "gnu general public license v2 (gplv2)": "GPL-2.0",
+    "gnu general public license v2": "GPL-2.0",
     # Older-style PyPI classifier text with no version — GPL-2.0 is the
     # conservative/historical default for this exact unversioned classifier
     # string (e.g. mysql-connector-python).
@@ -55,22 +68,26 @@ _ALIASES = {
     "gpl v3": "GPL-3.0",
     "gnu general public license v3.0": "GPL-3.0",
     "gnu general public license v3 (gplv3)": "GPL-3.0",
+    "gnu general public license v3": "GPL-3.0",
     "agpl-3.0": "AGPL-3.0",
     "agpl-3.0-only": "AGPL-3.0",
     "agpl-3.0-or-later": "AGPL-3.0",
     "agplv3": "AGPL-3.0",
     "gnu affero general public license v3.0": "AGPL-3.0",
     "gnu affero general public license v3 (agplv3)": "AGPL-3.0",
+    "gnu affero general public license v3": "AGPL-3.0",
     "lgpl-2.1": "LGPL-2.1",
     "lgpl-2.1-only": "LGPL-2.1",
     "lgpl-2.1-or-later": "LGPL-2.1",
     "lgplv2.1": "LGPL-2.1",
     "gnu lesser general public license v2 (lgplv2)": "LGPL-2.1",
+    "gnu lesser general public license v2": "LGPL-2.1",
     "lgpl-3.0": "LGPL-3.0",
     "lgpl-3.0-only": "LGPL-3.0",
     "lgpl-3.0-or-later": "LGPL-3.0",
     "lgplv3": "LGPL-3.0",
     "gnu lesser general public license v3 (lgplv3)": "LGPL-3.0",
+    "gnu lesser general public license v3": "LGPL-3.0",
     "mpl-2.0": "MPL-2.0",
     "mozilla public license 2.0": "MPL-2.0",
     "mozilla public license 2.0 (mpl 2.0)": "MPL-2.0",
@@ -97,27 +114,76 @@ _ALIASES = {
 # every output value must also resolve to itself when normalized again.
 _ALIASES.update({v.lower(): v for v in set(_ALIASES.values())})
 
-_UNKNOWN = "unknown"
+# Distinct from NO_LICENSE_FOUND: something WAS declared, normalize()
+# just doesn't recognize it. Deliberately NOT the bare string "unknown" —
+# that string is also one of the tokens tools use to mean "no license
+# found" (see _NO_LICENSE_TOKENS below), and reusing it here would make
+# normalize(normalize(x)) unstable for any x that resolves to this
+# bucket (it would get promoted to NO_LICENSE_FOUND on a second pass).
+UNRECOGNIZED_LICENSE = "UNRECOGNIZED-LICENSE"
+NO_LICENSE_FOUND = "NO-LICENSE-FOUND"
+
+# Tokens the underlying tools themselves use to mean "no license was found"
+# (not a real license name) — license-checker omits the field entirely
+# (raw=None), but pip-licenses/go-licenses/license_finder emit one of these
+# literal strings instead. Checked case-insensitively via _clean, before the
+# alias table, so they never get a chance to fall through to plain "unknown".
+_NO_LICENSE_TOKENS = {"unknown", "none", "unlicensed", "not specified", "n/a", "no-license-found"}
+
+_TRAILING_OR_LATER_RE = re.compile(r"\s+or later\b.*$")
 
 
 def _clean(token: str) -> str:
     token = token.strip().lower()
     token = re.sub(r"[.,;]+$", "", token)
     token = re.sub(r"\s+", " ", token)
+    # Parenthesized SPDX expressions ("(MIT OR Apache-2.0)") are common from
+    # Rust-derived/WASM npm packages — unwrap so the OR/AND split below can
+    # see the actual expression instead of failing to match anything.
+    if token.startswith("(") and token.endswith(")") and token.count("(") == token.count(")"):
+        token = token[1:-1].strip()
     return token
 
 
 def normalize(raw: str | None) -> str:
     if not raw:
-        return _UNKNOWN
+        return NO_LICENSE_FOUND
 
     raw = raw.strip()
     if not raw:
-        return _UNKNOWN
+        return NO_LICENSE_FOUND
 
     cleaned = _clean(raw)
+    if cleaned in _NO_LICENSE_TOKENS:
+        return NO_LICENSE_FOUND
     if cleaned in _ALIASES:
         return _ALIASES[cleaned]
+
+    # SPDX "or later" phrasing, e.g. PyPI's classifier text "GNU General
+    # Public License v2 or later (GPLv2+)" — strip the "or later (...)"
+    # suffix and resolve the bare version phrase left behind.
+    or_later = _TRAILING_OR_LATER_RE.search(cleaned)
+    if or_later:
+        resolved = _ALIASES.get(cleaned[: or_later.start()].strip())
+        if resolved:
+            return resolved
+
+    # FSF "+" shorthand for "or later", e.g. "GPL-2.0+", "LGPLv3+".
+    if cleaned.endswith("+"):
+        resolved = _ALIASES.get(cleaned[:-1].strip())
+        if resolved:
+            return resolved
+
+    # SPDX "WITH <exception>" clauses, e.g. "Apache-2.0 WITH LLVM-exception",
+    # "GPL-2.0-only WITH Classpath-exception-2.0" — these exceptions only
+    # loosen linking restrictions, they don't change which base license's
+    # obligations apply, so resolve the base and drop the exception rather
+    # than falling through to "unknown".
+    if " with " in cleaned:
+        base_text, _, _exception = cleaned.partition(" with ")
+        resolved = normalize(base_text)
+        if resolved != UNRECOGNIZED_LICENSE:
+            return resolved
 
     # Multi-license expressions, e.g. "MIT OR Apache-2.0" or pip's
     # "Apache Software License; MIT License" — resolve each side, keep the
@@ -129,9 +195,9 @@ def normalize(raw: str | None) -> str:
         if sep in cleaned:
             parts = [p for p in cleaned.split(sep) if p]
             if len(parts) < 2:
-                return _UNKNOWN
+                return UNRECOGNIZED_LICENSE
             resolved = [normalize(p) for p in parts]
-            if all(r != _UNKNOWN for r in resolved):
+            if all(r != UNRECOGNIZED_LICENSE for r in resolved):
                 return " OR ".join(resolved)
             break
 
@@ -146,4 +212,4 @@ def normalize(raw: str | None) -> str:
     if "affero" in cleaned or "agpl" in cleaned:
         return "AGPL-3.0"
 
-    return _UNKNOWN
+    return UNRECOGNIZED_LICENSE

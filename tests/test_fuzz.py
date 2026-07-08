@@ -9,14 +9,14 @@ string in a 2000-package SBOM takes down the whole scan.
 
 from datetime import datetime, timezone
 
-from hypothesis import HealthCheck, given, settings, strategies as st
+from hypothesis import HealthCheck, example, given, settings, strategies as st
 
-from licenseguard.context import Company, Context
+from licenseguard.core.context import Company, Context
 from licenseguard.errors import LicenseGuardError
-from licenseguard.evaluator import evaluate
+from licenseguard.core.evaluator import evaluate
 from licenseguard.license_db.loader import context_matches, load_rules
-from licenseguard.license_normalize import normalize
-from licenseguard.sbom import SBOM, Package
+from licenseguard.core.license_normalize import normalize
+from licenseguard.core.sbom import SBOM, Package
 
 _RULES = load_rules()
 
@@ -28,6 +28,11 @@ _MESSY_TEXT = st.text(min_size=0, max_size=500)
 
 @settings(max_examples=300, suppress_health_check=[HealthCheck.too_slow])
 @given(raw=st.one_of(st.none(), _MESSY_TEXT))
+@example(raw="UNKNOWN")
+@example(raw="unknown")
+@example(raw="NO-LICENSE-FOUND")
+@example(raw="UNRECOGNIZED-LICENSE")
+@example(raw="Unlicense")  # the real license — must not collide with the above
 def test_normalize_never_raises_and_always_returns_str(raw):
     result = normalize(raw)
     assert isinstance(result, str)
@@ -36,6 +41,13 @@ def test_normalize_never_raises_and_always_returns_str(raw):
 
 @settings(max_examples=300, suppress_health_check=[HealthCheck.too_slow])
 @given(raw=_MESSY_TEXT)
+@example(raw="0")  # hypothesis-found: normalize("0")=="unknown", and "unknown"
+# is also a NO_LICENSE_TOKEN — without UNRECOGNIZED_LICENSE being a distinct
+# string from the bare word "unknown", this would flip to NO-LICENSE-FOUND
+# on the second pass. Pinned here so a future edit can't reintroduce it.
+@example(raw="unknown")
+@example(raw="UNKNOWN")
+@example(raw="NO-LICENSE-FOUND")
 def test_normalize_is_idempotent_on_its_own_output(raw):
     # normalize(normalize(x)) should equal normalize(x) — a canonical id,
     # once produced, must not drift on a second pass (evaluator re-normalizes
@@ -60,6 +72,11 @@ def _package_strategy():
 
 @settings(max_examples=300, suppress_health_check=[HealthCheck.too_slow])
 @given(packages=st.lists(_package_strategy(), min_size=0, max_size=20))
+@example(
+    packages=[
+        Package(name="p", version=None, raw_license=None, license_id="", ecosystem="npm", source="fuzz")
+    ]
+)
 def test_evaluate_never_raises_on_arbitrary_packages(packages):
     sbom = SBOM(
         packages=packages,

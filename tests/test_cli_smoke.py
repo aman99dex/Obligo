@@ -1,7 +1,7 @@
 from typer.testing import CliRunner
 
 from licenseguard.cli import app
-from licenseguard.context import load_context
+from licenseguard.core.context import load_context
 
 runner = CliRunner()
 
