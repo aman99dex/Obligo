@@ -99,8 +99,9 @@ Or use the batteries-included Docker image (ships syft, pip-licenses, and
 license-checker so nothing else needs installing):
 
 ```bash
-docker build -t obligo .
-docker run --rm -v "$PWD:/scan" obligo scan codebase /scan -c /scan/context.yaml
+docker pull ghcr.io/aman99dex/obligo:latest
+docker run --rm -v "$PWD:/scan" ghcr.io/aman99dex/obligo scan codebase /scan -c /scan/context.yaml
+# or build locally: docker build -t obligo .
 ```
 
 External tools Obligo shells out to when present (all optional — for
