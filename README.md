@@ -305,7 +305,8 @@ a unit test keeps the two in sync.
 
 ## Roadmap
 
-Roughly in order of value-per-effort. Items shipped so far: per-package
+The detailed, executable plan for the next cycle lives in
+[ROADMAP.md](ROADMAP.md). Roughly in order of value-per-effort. Items shipped so far: per-package
 modification tracking (0.2.0), seven manifest ecosystems (0.3.0), SPDX
 expression semantics + partial-scan honesty + SSH hardening (0.4.0),
 lockfile static scanning, policy/waivers, CycloneDX/SARIF export, GitHub
