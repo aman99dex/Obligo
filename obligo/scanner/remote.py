@@ -27,10 +27,10 @@ try:
 except ImportError:  # pragma: no cover - exercised only on [ssh]-less installs
     paramiko = None  # type: ignore[assignment]
 
-from licenseguard.core.license_normalize import normalize
-from licenseguard.core.sbom import SBOM, Package
-from licenseguard.errors import LicenseGuardError
-from licenseguard.scanner.docker_image import scan_docker_image
+from obligo.core.license_normalize import normalize
+from obligo.core.sbom import SBOM, Package
+from obligo.errors import ObligoError
+from obligo.scanner.docker_image import scan_docker_image
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +61,7 @@ def parse_ssh_target(value: str) -> tuple[str, str]:
 def check_key_permissions(key_path: str) -> None:
     mode = Path(key_path).stat().st_mode
     if mode & (stat.S_IRWXG | stat.S_IRWXO):
-        raise LicenseGuardError(
+        raise ObligoError(
             f"Key file {key_path} has permissions {oct(mode)[-3:]}. Refusing to "
             f"use it. Run: chmod 400 {key_path}"
         )
@@ -72,9 +72,9 @@ def _require_paramiko() -> None:
     # is a real install burden on the minimal environments the rest of the
     # tool runs in, and only this scanner needs it.
     if paramiko is None:
-        raise LicenseGuardError(
+        raise ObligoError(
             "SSH scanning requires paramiko, which is not installed. "
-            "Install it with: pip install 'licenseguard[ssh]'"
+            "Install it with: pip install 'obligo[ssh]'"
         )
 
 
@@ -94,8 +94,8 @@ def _prepare_client(endpoint: SSHEndpoint) -> paramiko.SSHClient:
     return client
 
 
-def _unknown_hostkey_error(endpoint: SSHEndpoint, exc: Exception) -> LicenseGuardError:
-    return LicenseGuardError(
+def _unknown_hostkey_error(endpoint: SSHEndpoint, exc: Exception) -> ObligoError:
+    return ObligoError(
         f"Host key verification failed for {endpoint.host}: {exc}. Add the host "
         f"to your known_hosts first (e.g. `ssh-keyscan -p {endpoint.port} "
         f"{endpoint.host} >> ~/.ssh/known_hosts` after verifying the fingerprint "
@@ -119,18 +119,18 @@ def _connect(endpoint: SSHEndpoint) -> paramiko.SSHClient:
             timeout=15,
         )
     except paramiko.AuthenticationException as exc:
-        raise LicenseGuardError(
+        raise ObligoError(
             f"Permission denied connecting to {endpoint.username}@{endpoint.host}. "
             "Check your key path/permissions or password."
         ) from exc
     except paramiko.SSHException as exc:
         if "not found in known_hosts" in str(exc):
             raise _unknown_hostkey_error(endpoint, exc) from exc
-        raise LicenseGuardError(
+        raise ObligoError(
             f"SSH error connecting to {endpoint.host}:{endpoint.port} — {exc}"
         ) from exc
     except (TimeoutError, OSError) as exc:
-        raise LicenseGuardError(
+        raise ObligoError(
             f"Could not reach {endpoint.host}:{endpoint.port} — {exc}"
         ) from exc
     return client
@@ -139,8 +139,8 @@ def _connect(endpoint: SSHEndpoint) -> paramiko.SSHClient:
 def _connect_via_bastion(bastion: SSHEndpoint, target: SSHEndpoint) -> paramiko.SSHClient:
     try:
         bastion_client = _connect(bastion)
-    except LicenseGuardError as exc:
-        raise LicenseGuardError(f"Could not connect to bastion at {bastion.host}: {exc}") from exc
+    except ObligoError as exc:
+        raise ObligoError(f"Could not connect to bastion at {bastion.host}: {exc}") from exc
 
     try:
         transport = bastion_client.get_transport()
@@ -148,7 +148,7 @@ def _connect_via_bastion(bastion: SSHEndpoint, target: SSHEndpoint) -> paramiko.
             "direct-tcpip", (target.host, target.port), ("127.0.0.1", 0)
         )
     except Exception as exc:
-        raise LicenseGuardError(
+        raise ObligoError(
             f"Connected to bastion at {bastion.host}, but could not reach "
             f"{target.host}:{target.port} — check security group / firewall rules."
         ) from exc
@@ -168,19 +168,19 @@ def _connect_via_bastion(bastion: SSHEndpoint, target: SSHEndpoint) -> paramiko.
             timeout=15,
         )
     except paramiko.AuthenticationException as exc:
-        raise LicenseGuardError(
+        raise ObligoError(
             f"Connected to bastion at {bastion.host}, but permission was denied "
             f"connecting to {target.username}@{target.host}."
         ) from exc
     except paramiko.SSHException as exc:
         if "not found in known_hosts" in str(exc):
             raise _unknown_hostkey_error(target, exc) from exc
-        raise LicenseGuardError(
+        raise ObligoError(
             f"Connected to bastion at {bastion.host}, but could not reach "
             f"{target.host}:{target.port} — {exc}"
         ) from exc
     except Exception as exc:
-        raise LicenseGuardError(
+        raise ObligoError(
             f"Connected to bastion at {bastion.host}, but could not reach "
             f"{target.host}:{target.port} — {exc}"
         ) from exc
@@ -390,7 +390,7 @@ def scan_ssh(
             # as a loud per-image gap, not a silently smaller package list.
             try:
                 docker_sbom = scan_docker_image(image_ref)
-            except LicenseGuardError as exc:
+            except ObligoError as exc:
                 warnings.append(
                     f"Container image {image_ref} (running on {scan_target}) was "
                     f"NOT scanned: {exc} — remote images are pulled and scanned "

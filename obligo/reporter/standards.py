@@ -8,10 +8,10 @@ consumers.
 import json
 import uuid
 
-from licenseguard import __version__
-from licenseguard.core.evaluator import Finding
-from licenseguard.core.license_normalize import NO_LICENSE_FOUND, UNRECOGNIZED_LICENSE
-from licenseguard.core.sbom import SBOM
+from obligo import __version__
+from obligo.core.evaluator import Finding
+from obligo.core.license_normalize import NO_LICENSE_FOUND, UNRECOGNIZED_LICENSE
+from obligo.core.sbom import SBOM
 
 _PURL_TYPES = {
     "npm": "npm",
@@ -71,7 +71,7 @@ def render_cyclonedx(sbom: SBOM) -> str:
         "version": 1,
         "metadata": {
             "timestamp": sbom.scanned_at.isoformat(),
-            "tools": [{"vendor": "LicenseGuard", "name": "licenseguard", "version": __version__}],
+            "tools": [{"vendor": "Obligo", "name": "obligo", "version": __version__}],
             "component": {"type": "application", "name": sbom.scan_target},
         },
         "components": components,
@@ -120,9 +120,9 @@ def render_sarif(findings: list[Finding], sbom: SBOM) -> str:
             {
                 "tool": {
                     "driver": {
-                        "name": "LicenseGuard",
+                        "name": "Obligo",
                         "version": __version__,
-                        "informationUri": "https://pypi.org/project/licenseguard/",
+                        "informationUri": "https://pypi.org/project/obligo/",
                         "rules": list(rules.values()),
                     }
                 },

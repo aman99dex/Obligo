@@ -19,11 +19,11 @@ from pathlib import Path
 
 import yaml
 
-from licenseguard.core.license_normalize import normalize
-from licenseguard.core.sbom import SBOM, Package
-from licenseguard.errors import LicenseGuardError
-from licenseguard.scanner.lockfiles import LOCKFILE_NAMES, scan_lockfile
-from licenseguard.scanner.manifests import (
+from obligo.core.license_normalize import normalize
+from obligo.core.sbom import SBOM, Package
+from obligo.errors import ObligoError
+from obligo.scanner.lockfiles import LOCKFILE_NAMES, scan_lockfile
+from obligo.scanner.manifests import (
     scan_bundler,
     scan_cargo,
     scan_composer,
@@ -126,7 +126,7 @@ def scan_vendored_licenses(project_path: Path) -> list[Package]:
         for ignored in _IGNORED_DIRS:
             ignore_args += ["--ignore", f"*/{ignored}/*"]
 
-        timeout = int(os.environ.get("LICENSEGUARD_SCANCODE_TIMEOUT", "1800"))
+        timeout = int(os.environ.get("OBLIGO_SCANCODE_TIMEOUT", "1800"))
         try:
             result = subprocess.run(
                 ["scancode", "--license", "--json-pp", str(out_path), *ignore_args, str(project_path)],
@@ -137,7 +137,7 @@ def scan_vendored_licenses(project_path: Path) -> list[Package]:
         except subprocess.TimeoutExpired:
             logger.warning(
                 "scancode timed out after %ss in %s — skipping vendored-license "
-                "pass (override with LICENSEGUARD_SCANCODE_TIMEOUT)",
+                "pass (override with OBLIGO_SCANCODE_TIMEOUT)",
                 timeout,
                 project_path,
             )
@@ -190,7 +190,7 @@ def _capture_scanner_warnings(warnings: list[str]):
     scanner-namespace WARNING records into SBOM.warnings makes an incomplete
     scan machine-detectable instead of indistinguishable from a clean one.
     """
-    scanner_logger = logging.getLogger("licenseguard.scanner")
+    scanner_logger = logging.getLogger("obligo.scanner")
 
     class _Collector(logging.Handler):
         def emit(self, record: logging.LogRecord) -> None:
@@ -207,9 +207,9 @@ def _capture_scanner_warnings(warnings: list[str]):
 def scan_codebase(project_path: Path, deep: bool = False, online: bool = True) -> SBOM:
     project_path = Path(project_path)
     if not project_path.exists():
-        raise LicenseGuardError(f"Path does not exist: {project_path}")
+        raise ObligoError(f"Path does not exist: {project_path}")
     if not project_path.is_dir():
-        raise LicenseGuardError(f"Not a directory: {project_path}")
+        raise ObligoError(f"Not a directory: {project_path}")
 
     packages: list[Package] = []
     scanners_used = []

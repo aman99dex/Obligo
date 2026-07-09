@@ -28,9 +28,9 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, Field, ValidationError
 
-from licenseguard.core.context import Context
-from licenseguard.core.sbom import Package
-from licenseguard.errors import LicenseGuardError
+from obligo.core.context import Context
+from obligo.core.sbom import Package
+from obligo.errors import ObligoError
 
 _RULES_DIR = Path(__file__).parent / "rules"
 _OPERATORS = {"lte", "lt", "gte", "gt", "eq", "ne"}
@@ -99,13 +99,13 @@ def _resolve_path(context: Context, dotted_key: str):
 
 def _apply_operator(actual, op_dict: dict) -> bool:
     if len(op_dict) != 1:
-        raise LicenseGuardError(
+        raise ObligoError(
             f"Condition operator must have exactly one key from {sorted(_OPERATORS)}, "
             f"got {op_dict!r}"
         )
     (op, value), = op_dict.items()
     if op not in _OPERATORS:
-        raise LicenseGuardError(f"Unknown condition operator: {op}")
+        raise ObligoError(f"Unknown condition operator: {op}")
     try:
         if op == "lte":
             return actual <= value
@@ -119,7 +119,7 @@ def _apply_operator(actual, op_dict: dict) -> bool:
             return actual == value
         return actual != value  # op == "ne"
     except TypeError as exc:
-        raise LicenseGuardError(
+        raise ObligoError(
             f"Cannot compare {actual!r} ({type(actual).__name__}) using '{op}' "
             f"against {value!r} ({type(value).__name__})"
         ) from exc
@@ -148,14 +148,14 @@ def _validate_dotted_path(dotted_key: str, rule_id: str):
     field_type = None
     for i, part in enumerate(parts):
         if part not in model.model_fields:
-            raise LicenseGuardError(
+            raise ObligoError(
                 f"Rule '{rule_id}' references unknown context field '{dotted_key}' "
                 f"(no such field '{part}' on {model.__name__})"
             )
         field_type = model.model_fields[part].annotation
         if i < len(parts) - 1:
             if not (isinstance(field_type, type) and issubclass(field_type, BaseModel)):
-                raise LicenseGuardError(
+                raise ObligoError(
                     f"Rule '{rule_id}' references '{dotted_key}' but '{part}' is not "
                     f"a nested object on {model.__name__}"
                 )
@@ -168,7 +168,7 @@ def _validate_condition(condition: dict, rule_id: str) -> None:
         field_type = _validate_dotted_path(dotted_key, rule_id)
         if isinstance(expected, dict):
             if len(expected) != 1 or next(iter(expected)) not in _OPERATORS:
-                raise LicenseGuardError(
+                raise ObligoError(
                     f"Rule '{rule_id}' condition on '{dotted_key}' must have exactly "
                     f"one operator key from {sorted(_OPERATORS)}, got {expected!r}"
                 )
@@ -179,7 +179,7 @@ def _validate_condition(condition: dict, rule_id: str) -> None:
             # condition, mid-scan. Fail loudly at rules-DB load time instead.
             (operator,) = expected.keys()
             if not _is_numeric_type(field_type):
-                raise LicenseGuardError(
+                raise ObligoError(
                     f"Rule '{rule_id}' condition on '{dotted_key}' uses numeric "
                     f"operator '{operator}' but that field's type ({field_type}) "
                     "isn't numeric"
@@ -188,13 +188,13 @@ def _validate_condition(condition: dict, rule_id: str) -> None:
 
 def _validate_ecosystems(rule: LicenseRule) -> None:
     if rule.ecosystems and not rule.package_patterns:
-        raise LicenseGuardError(
+        raise ObligoError(
             f"Rule '{rule.id}' sets `ecosystems` but has no `package_patterns` — "
             "ecosystem scoping only applies to name-pattern matching"
         )
     for eco in rule.ecosystems:
         if eco not in _VALID_ECOSYSTEMS:
-            raise LicenseGuardError(
+            raise ObligoError(
                 f"Rule '{rule.id}' references unknown ecosystem '{eco}' "
                 f"(valid: {sorted(_VALID_ECOSYSTEMS)})"
             )
@@ -203,7 +203,7 @@ def _validate_ecosystems(rule: LicenseRule) -> None:
 # User-authored rules (the `db add` wizard writes here) — layered over the
 # built-in DB on every load so they survive package upgrades and work on
 # read-only installs, unlike the old scheme of writing into site-packages.
-USER_RULES_DIR = Path.home() / ".licenseguard" / "rules"
+USER_RULES_DIR = Path.home() / ".obligo" / "rules"
 
 
 def load_rules(
@@ -211,7 +211,7 @@ def load_rules(
     extra_dirs: list[Path] | None = None,
 ) -> list[LicenseRule]:
     """Loads the built-in rules (or `rules_dir` instead), then LAYERS the
-    user rules dir (~/.licenseguard/rules, only when loading the default DB
+    user rules dir (~/.obligo/rules, only when loading the default DB
     — an explicit `rules_dir` stays fully isolated for tests/tools) and any
     `extra_dirs` (policy `rules_dir`) over them: same-id rules override, new
     ids are appended. Within a single directory a duplicate id is still an
@@ -241,7 +241,7 @@ def _load_rules_dir(rules_dir: Path) -> list[LicenseRule]:
     for yaml_path in sorted(rules_dir.glob("*.yaml")):
         raw_entries = yaml.safe_load(yaml_path.read_text()) or []
         if not isinstance(raw_entries, list):
-            raise LicenseGuardError(
+            raise ObligoError(
                 f"{yaml_path} must contain a top-level YAML list of rule entries, "
                 f"got {type(raw_entries).__name__}"
             )
@@ -249,9 +249,9 @@ def _load_rules_dir(rules_dir: Path) -> list[LicenseRule]:
             try:
                 rule = LicenseRule.model_validate(entry)
             except ValidationError as exc:
-                raise LicenseGuardError(f"Invalid rule entry in {yaml_path}: {exc}") from exc
+                raise ObligoError(f"Invalid rule entry in {yaml_path}: {exc}") from exc
             if rule.id in seen_ids:
-                raise LicenseGuardError(
+                raise ObligoError(
                     f"Duplicate license rule id '{rule.id}' found in {yaml_path}"
                 )
             seen_ids.add(rule.id)

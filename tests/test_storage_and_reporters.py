@@ -5,12 +5,12 @@ scanner's parsing helpers (via fake SSH clients — no network)."""
 import json
 from datetime import datetime, timezone
 
-from licenseguard.core.evaluator import Finding, evaluate
-from licenseguard.core.sbom import SBOM, Package
-from licenseguard.license_db.loader import load_rules
-from licenseguard.reporter.html import render_html
-from licenseguard.scanner.process_list import _extract_images
-from licenseguard.storage import list_scan_runs, record_scan
+from obligo.core.evaluator import Finding, evaluate
+from obligo.core.sbom import SBOM, Package
+from obligo.license_db.loader import load_rules
+from obligo.reporter.html import render_html
+from obligo.scanner.process_list import _extract_images
+from obligo.storage import list_scan_runs, record_scan
 from tests.conftest import make_context
 
 
@@ -115,7 +115,7 @@ class _FakeSSHClient:
 
 
 def test_remote_system_packages_parses_dpkg_output():
-    from licenseguard.scanner.remote import _system_packages
+    from obligo.scanner.remote import _system_packages
 
     client = _FakeSSHClient({"dpkg -l": "bash 5.1-2ubuntu1\ncoreutils 8.32-4.1ubuntu1\n"})
     packages = _system_packages(client)
@@ -127,7 +127,7 @@ def test_remote_system_packages_parses_dpkg_output():
 
 
 def test_remote_package_json_discovery_quotes_paths():
-    from licenseguard.scanner.remote import _remote_package_json_files
+    from obligo.scanner.remote import _remote_package_json_files
 
     # The find output contains a path with a single quote — the fake client
     # only answers a correctly shlex-quoted cat, so a naive f-string quote
@@ -146,7 +146,7 @@ def test_remote_package_json_discovery_quotes_paths():
 
 
 def test_remote_docker_images_stderr_precedence():
-    from licenseguard.scanner.remote import _docker_images
+    from obligo.scanner.remote import _docker_images
 
     # "docker: command not found" on stderr → no docker, empty result (not a
     # DockerSkipped crash) regardless of clause-precedence bugs.

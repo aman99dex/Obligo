@@ -15,7 +15,7 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from licenseguard.errors import LicenseGuardError
+from obligo.errors import ObligoError
 
 
 class Company(BaseModel):
@@ -58,9 +58,9 @@ def load_context(path: Path) -> Context:
     try:
         raw = yaml.safe_load(path.read_text())
     except FileNotFoundError as exc:
-        raise LicenseGuardError(f"Context file not found: {path}") from exc
+        raise ObligoError(f"Context file not found: {path}") from exc
     except yaml.YAMLError as exc:
-        raise LicenseGuardError(f"Could not parse {path} as YAML: {exc}") from exc
+        raise ObligoError(f"Could not parse {path} as YAML: {exc}") from exc
 
     if raw is None:
         raw = {}
@@ -72,6 +72,6 @@ def load_context(path: Path) -> Context:
         for err in exc.errors():
             field = ".".join(str(p) for p in err["loc"]) or "<root>"
             messages.append(f"  - {field}: {err['msg']}")
-        raise LicenseGuardError(
+        raise ObligoError(
             f"Invalid context file {path}:\n" + "\n".join(messages)
         ) from exc

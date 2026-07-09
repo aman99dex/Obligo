@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from licenseguard.core.context import Company, Context
-from licenseguard.license_db.loader import load_rules
+from obligo.core.context import Company, Context
+from obligo.license_db.loader import load_rules
 
 # license-checker is commonly installed to a user npm prefix (e.g. when the
 # global default prefix isn't writable) rather than a system PATH directory —

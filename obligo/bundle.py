@@ -1,6 +1,6 @@
 """
 Air-gapped bundle creation. Packages what can genuinely run offline: the
-licenseguard source + rules DB, and the syft binary (which needs no
+obligo source + rules DB, and the syft binary (which needs no
 vulnerability database for license-only scanning — see the research doc's
 Trivy/Grype air-gap failure modes for why syft is the right offline choice).
 
@@ -18,7 +18,7 @@ import subprocess
 import tarfile
 from pathlib import Path
 
-from licenseguard.errors import LicenseGuardError
+from obligo.errors import ObligoError
 
 _PACKAGE_ROOT = Path(__file__).parent
 _PROJECT_ROOT = _PACKAGE_ROOT.parent
@@ -36,13 +36,13 @@ def create_bundle(output_path: Path, include_syft: bool = True) -> list[str]:
     manifest: list[str] = []
 
     with tarfile.open(output_path, "w:gz") as tar:
-        tar.add(_PACKAGE_ROOT, arcname="licenseguard/licenseguard", filter=_exclude_pycache)
-        manifest.append("licenseguard/licenseguard/ — CLI source + rules DB")
+        tar.add(_PACKAGE_ROOT, arcname="obligo/obligo", filter=_exclude_pycache)
+        manifest.append("obligo/obligo/ — CLI source + rules DB")
 
         pyproject = _PROJECT_ROOT / "pyproject.toml"
         if pyproject.exists():
-            tar.add(pyproject, arcname="licenseguard/pyproject.toml")
-            manifest.append("licenseguard/pyproject.toml")
+            tar.add(pyproject, arcname="obligo/pyproject.toml")
+            manifest.append("obligo/pyproject.toml")
 
         if include_syft:
             syft_path = shutil.which("syft")
@@ -51,8 +51,8 @@ def create_bundle(output_path: Path, include_syft: bool = True) -> list[str]:
                 # to the real binary so the bundle is self-contained, not a
                 # dangling symlink once extracted elsewhere.
                 real_syft_path = Path(syft_path).resolve()
-                tar.add(real_syft_path, arcname="licenseguard/bin/syft")
-                manifest.append(f"licenseguard/bin/syft (resolved from {syft_path})")
+                tar.add(real_syft_path, arcname="obligo/bin/syft")
+                manifest.append(f"obligo/bin/syft (resolved from {syft_path})")
             else:
                 manifest.append(
                     "SKIPPED: syft not found on PATH — install it (brew install "
@@ -72,7 +72,7 @@ def create_bundle(output_path: Path, include_syft: bool = True) -> list[str]:
         )
 
         manifest_bytes = "\n".join(manifest).encode()
-        info = tarfile.TarInfo(name="licenseguard/MANIFEST.txt")
+        info = tarfile.TarInfo(name="obligo/MANIFEST.txt")
         info.size = len(manifest_bytes)
         tar.addfile(info, io.BytesIO(manifest_bytes))
 
@@ -92,7 +92,7 @@ def local_image_ref(image_ref: str) -> str:
 
 def check_local_image_exists(image_ref: str) -> None:
     if shutil.which("docker") is None:
-        raise LicenseGuardError(
+        raise ObligoError(
             "--offline requires the image to already be pulled locally via "
             "Docker, but the `docker` CLI was not found on PATH."
         )
@@ -102,7 +102,7 @@ def check_local_image_exists(image_ref: str) -> None:
         text=True,
     )
     if result.returncode != 0:
-        raise LicenseGuardError(
+        raise ObligoError(
             f"--offline: image {image_ref} is not present in the local Docker "
             f"daemon (`docker pull {image_ref}` first, while online, then "
             "re-run with --offline)."

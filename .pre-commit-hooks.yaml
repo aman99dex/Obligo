@@ -1,14 +1,14 @@
 # Consume from other repos' .pre-commit-config.yaml:
 #
 #   repos:
-#     - repo: <this repo's URL>
+#     - repo: https://github.com/aman99dex/Obligo
 #       rev: v0.5.0
 #       hooks:
-#         - id: licenseguard
-- id: licenseguard
-  name: LicenseGuard license compliance scan
+#         - id: obligo
+- id: obligo
+  name: Obligo license compliance scan
   description: Deployment-context-aware license scan of the repository
-  entry: licenseguard scan codebase .
+  entry: obligo scan codebase .
   language: python
   pass_filenames: false
   # Only re-run when dependency manifests/lockfiles change — a full scan on

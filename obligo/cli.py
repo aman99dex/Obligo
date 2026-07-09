@@ -15,39 +15,39 @@ from jinja2 import Environment, FileSystemLoader
 from rich.console import Console
 from rich.table import Table
 
-from licenseguard import __version__
-from licenseguard.bundle import check_local_image_exists, create_bundle, local_image_ref
-from licenseguard.core.context import load_context
-from licenseguard.core.evaluator import evaluate
-from licenseguard.core.severity import SEVERITY_STYLE
-from licenseguard.errors import LicenseGuardError
-from licenseguard.license_db.loader import find_rule_by_id, load_rules
-from licenseguard.limitations import KNOWN_LIMITATIONS
-from licenseguard.policy import (
+from obligo import __version__
+from obligo.bundle import check_local_image_exists, create_bundle, local_image_ref
+from obligo.core.context import load_context
+from obligo.core.evaluator import evaluate
+from obligo.core.severity import SEVERITY_STYLE
+from obligo.errors import ObligoError
+from obligo.license_db.loader import find_rule_by_id, load_rules
+from obligo.limitations import KNOWN_LIMITATIONS
+from obligo.policy import (
     DEFAULT_POLICY_FILENAME,
     Policy,
     apply_waivers,
     exit_code_for,
     load_policy,
 )
-from licenseguard.reporter.html import render_html
-from licenseguard.reporter.standards import render_cyclonedx, render_sarif
-from licenseguard.reporter.terminal import render_json, render_terminal
-from licenseguard.rules_wizard import run_wizard
-from licenseguard.scanner.codebase import scan_codebase
-from licenseguard.scanner.docker_image import scan_docker_image
-from licenseguard.scanner.process_list import scan_k8s
-from licenseguard.scanner.remote import parse_ssh_target, scan_ssh
-from licenseguard.storage import list_scan_runs, record_scan
+from obligo.reporter.html import render_html
+from obligo.reporter.standards import render_cyclonedx, render_sarif
+from obligo.reporter.terminal import render_json, render_terminal
+from obligo.rules_wizard import run_wizard
+from obligo.scanner.codebase import scan_codebase
+from obligo.scanner.docker_image import scan_docker_image
+from obligo.scanner.process_list import scan_k8s
+from obligo.scanner.remote import parse_ssh_target, scan_ssh
+from obligo.storage import list_scan_runs, record_scan
 
 
 def _version_callback(value: bool):
     if value:
-        print(f"licenseguard {__version__}")
+        print(f"obligo {__version__}")
         raise typer.Exit()
 
 
-app = typer.Typer(name="licenseguard", no_args_is_help=True)
+app = typer.Typer(name="obligo", no_args_is_help=True)
 scan_app = typer.Typer(no_args_is_help=True)
 db_app = typer.Typer(no_args_is_help=True)
 bundle_app = typer.Typer(no_args_is_help=True)
@@ -129,7 +129,7 @@ def doctor():
 
 @app.command()
 def limitations():
-    """Show LicenseGuard's known limitations — read this before trusting a clean scan."""
+    """Show Obligo's known limitations — read this before trusting a clean scan."""
     for lim in KNOWN_LIMITATIONS:
         console.print(f"\n[bold yellow]{lim.summary}[/bold yellow]")
         console.print(lim.detail)
@@ -138,7 +138,7 @@ def limitations():
 
 @app.command()
 def history(limit: int = typer.Option(20, "--limit")):
-    """Show past scan runs recorded in ~/.licenseguard/db.sqlite."""
+    """Show past scan runs recorded in ~/.obligo/db.sqlite."""
     runs = list_scan_runs(limit=limit)
     if not runs:
         console.print("[dim]No scan history yet — run a scan first.[/dim]")
@@ -172,7 +172,7 @@ def history(limit: int = typer.Option(20, "--limit")):
 def _load_context_or_exit(context_path: Path):
     try:
         return load_context(context_path)
-    except LicenseGuardError as exc:
+    except ObligoError as exc:
         console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=2)
 
@@ -197,7 +197,7 @@ def _report(
         record_scan(sbom, context, findings)
     except Exception as exc:
         # History persistence is a side concern — an unwritable
-        # ~/.licenseguard/db.sqlite (read-only home, disk full, concurrent
+        # ~/.obligo/db.sqlite (read-only home, disk full, concurrent
         # lock) must never destroy the report of a scan that succeeded.
         # logging writes to stderr, keeping JSON-mode stdout pure.
         logger.warning("Could not record scan history (%s) — the report is unaffected.", exc)
@@ -227,7 +227,7 @@ def _report(
     if not quiet:
         console.print(
             f"[dim]{len(KNOWN_LIMITATIONS)} known limitations apply — "
-            f"run `licenseguard limitations` for details[/dim]"
+            f"run `obligo limitations` for details[/dim]"
         )
 
     if fmt == "html":
@@ -257,7 +257,7 @@ def _run_scan_command(
 ):
     """
     Shared scaffolding for every `scan *` command: run `scan_fn()` (mapping
-    a LicenseGuardError to a clean exit-2 instead of a traceback), then
+    a ObligoError to a clean exit-2 instead of a traceback), then
     report and exit with the evaluator's exit code. `scan_fn` takes no
     arguments — command-specific scan arguments and any scan-specific side
     effects (e.g. the compose-images notice below) are captured in a
@@ -275,13 +275,13 @@ def _run_scan_command(
         raise typer.Exit(code=2)
     try:
         policy = load_policy(policy_path or Path(DEFAULT_POLICY_FILENAME))
-    except LicenseGuardError as exc:
+    except ObligoError as exc:
         console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=2)
 
     try:
         sbom = scan_fn()
-    except LicenseGuardError as exc:
+    except ObligoError as exc:
         console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=2)
 
@@ -335,7 +335,7 @@ def scan_codebase_cmd(
         if sbom.compose_images and not quiet:
             console.print(
                 f"[yellow]Found docker-compose.yml referencing: {', '.join(sbom.compose_images)}. "
-                f"Run `licenseguard scan docker <image>` to scan these.[/yellow]"
+                f"Run `obligo scan docker <image>` to scan these.[/yellow]"
             )
         return sbom
 
@@ -381,7 +381,7 @@ def scan_docker_cmd(
 
 @bundle_app.command("create")
 def bundle_create(
-    output: Path = typer.Option(Path("licenseguard-bundle.tar.gz"), "--output", "-o"),
+    output: Path = typer.Option(Path("obligo-bundle.tar.gz"), "--output", "-o"),
     include_syft: bool = typer.Option(True, "--include-syft/--no-syft"),
 ):
     """Create a portable bundle for scanning in air-gapped environments."""

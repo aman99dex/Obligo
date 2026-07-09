@@ -1,5 +1,5 @@
 """
-Interactive Y/N rule-authoring wizard (`licenseguard db add`) — an
+Interactive Y/N rule-authoring wizard (`obligo db add`) — an
 alternative to hand-writing YAML for a new license.
 
 Pure decision tree over the same condition shapes already used across
@@ -20,10 +20,10 @@ from pathlib import Path
 import typer
 import yaml
 
-from licenseguard.errors import LicenseGuardError
-from licenseguard.license_db.loader import USER_RULES_DIR, LicenseRule, load_rules
+from obligo.errors import ObligoError
+from obligo.license_db.loader import USER_RULES_DIR, LicenseRule, load_rules
 
-# User rules live under ~/.licenseguard/rules (loader.USER_RULES_DIR), NOT
+# User rules live under ~/.obligo/rules (loader.USER_RULES_DIR), NOT
 # inside the installed package: site-packages may be read-only (system pip,
 # pipx, containers) and gets wiped on every upgrade.
 CUSTOM_RULES_PATH = USER_RULES_DIR / "custom.yaml"
@@ -242,7 +242,7 @@ def _write_and_verify(rule_dict: dict, rules_path: Path) -> None:
         # Validate the layered result a real scan would load: built-ins plus
         # this directory — not the custom dir in isolation.
         load_rules(extra_dirs=[rules_path.parent])
-    except LicenseGuardError:
+    except ObligoError:
         existing_entries.pop()
         if existing_entries:
             rules_path.write_text(yaml.dump(existing_entries, sort_keys=False))
@@ -263,7 +263,7 @@ def run_wizard(rules_path: Path = CUSTOM_RULES_PATH) -> LicenseRule | None:
     if license_id in existing_ids:
         typer.echo(
             f"'{license_id}' already exists in the rules database. Run "
-            f"`licenseguard db show {license_id}` to see it, or pick a different id."
+            f"`obligo db show {license_id}` to see it, or pick a different id."
         )
         return None
 
@@ -294,7 +294,7 @@ def run_wizard(rules_path: Path = CUSTOM_RULES_PATH) -> LicenseRule | None:
 
     try:
         _write_and_verify(rule_dict, rules_path)
-    except LicenseGuardError as exc:
+    except ObligoError as exc:
         typer.echo(f"Generated rule broke the rules database, not saved: {exc}")
         return None
 

@@ -31,17 +31,17 @@ except ModuleNotFoundError:  # Python 3.10
 
 import yaml
 
-from licenseguard import __version__
-from licenseguard.core.license_normalize import UNRECOGNIZED_LICENSE, normalize
-from licenseguard.core.sbom import Package
+from obligo import __version__
+from obligo.core.license_normalize import UNRECOGNIZED_LICENSE, normalize
+from obligo.core.sbom import Package
 
 logger = logging.getLogger(__name__)
 
-_REGISTRY_TIMEOUT = int(os.environ.get("LICENSEGUARD_REGISTRY_TIMEOUT", "10"))
+_REGISTRY_TIMEOUT = int(os.environ.get("OBLIGO_REGISTRY_TIMEOUT", "10"))
 _REGISTRY_WORKERS = 12
 # name@version -> raw license string, persisted across runs so repeated CI
 # scans don't re-query the registry for an unchanged lockfile.
-_CACHE_PATH = Path.home() / ".licenseguard" / "registry-cache.json"
+_CACHE_PATH = Path.home() / ".obligo" / "registry-cache.json"
 
 # Lockfiles per ecosystem, in preference order (first existing wins).
 LOCKFILE_NAMES = {
@@ -209,7 +209,7 @@ _PARSERS = {
 
 
 def _fetch_json(url: str) -> dict | None:
-    request = urllib.request.Request(url, headers={"User-Agent": f"licenseguard/{__version__}"})
+    request = urllib.request.Request(url, headers={"User-Agent": f"obligo/{__version__}"})
     try:
         with urllib.request.urlopen(request, timeout=_REGISTRY_TIMEOUT) as response:
             return json.loads(response.read().decode("utf-8", errors="replace"))

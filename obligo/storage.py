@@ -11,9 +11,9 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from licenseguard.core.context import Context
-from licenseguard.core.evaluator import Finding
-from licenseguard.core.sbom import SBOM
+from obligo.core.context import Context
+from obligo.core.evaluator import Finding
+from obligo.core.sbom import SBOM
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS contexts (
@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS findings (
 
 
 def default_db_path() -> Path:
-    path = Path.home() / ".licenseguard" / "db.sqlite"
+    path = Path.home() / ".obligo" / "db.sqlite"
     path.parent.mkdir(parents=True, exist_ok=True)
     return path
 

@@ -1,7 +1,7 @@
 """
 Docker image scanning via Syft — works fully offline against a local image
 or directly against a registry, no vulnerability DB needed. `_map_ecosystem`
-is the seam between syft's artifact-type vocabulary and LicenseGuard's own
+is the seam between syft's artifact-type vocabulary and Obligo's own
 ecosystem labels (Package.ecosystem); it's also what routes OS-level/binary
 artifacts to the "os" ecosystem so evaluator.py's modified-version exemption
 applies to them (see _effective_context in core/evaluator.py).
@@ -15,9 +15,9 @@ import shutil
 import subprocess
 from datetime import datetime, timezone
 
-from licenseguard.core.license_normalize import normalize
-from licenseguard.core.sbom import SBOM, Package
-from licenseguard.errors import LicenseGuardError
+from obligo.core.license_normalize import normalize
+from obligo.core.sbom import SBOM, Package
+from obligo.errors import ObligoError
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +62,7 @@ def auth_instructions(image_ref: str, registry: str) -> str:
 
 def scan_docker_image(image_ref: str) -> SBOM:
     if shutil.which("syft") is None:
-        raise LicenseGuardError(
+        raise ObligoError(
             "syft is not installed. Install it with:\n"
             "  macOS: brew install syft\n"
             "  Linux: curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh"
@@ -74,7 +74,7 @@ def scan_docker_image(image_ref: str) -> SBOM:
 
     # syft may pull a multi-GB image from a slow or unreachable registry —
     # without a ceiling that blocks a CI job indefinitely.
-    timeout = int(os.environ.get("LICENSEGUARD_SYFT_TIMEOUT", "600"))
+    timeout = int(os.environ.get("OBLIGO_SYFT_TIMEOUT", "600"))
     try:
         result = subprocess.run(
             ["syft", image_ref, "-o", "json"],
@@ -83,20 +83,20 @@ def scan_docker_image(image_ref: str) -> SBOM:
             timeout=timeout,
         )
     except subprocess.TimeoutExpired as exc:
-        raise LicenseGuardError(
+        raise ObligoError(
             f"syft timed out after {timeout}s scanning {image_ref} "
-            "(override with LICENSEGUARD_SYFT_TIMEOUT)"
+            "(override with OBLIGO_SYFT_TIMEOUT)"
         ) from exc
     if result.returncode != 0:
         hint = f"\n\n{auth_instructions(image_ref, registry)}" if registry else ""
-        raise LicenseGuardError(
+        raise ObligoError(
             f"syft failed to scan {image_ref}:\n{result.stderr.strip()}{hint}"
         )
 
     try:
         data = json.loads(result.stdout or "{}")
     except json.JSONDecodeError as exc:
-        raise LicenseGuardError(
+        raise ObligoError(
             f"syft produced unparseable JSON for {image_ref} ({exc}) — "
             "cannot report a package list for this image"
         ) from exc

@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from licenseguard.core.context import Company, Context
+from obligo.core.context import Company, Context
 
 
 def test_minimal_context_validates_with_defaults():

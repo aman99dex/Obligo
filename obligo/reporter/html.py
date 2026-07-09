@@ -8,10 +8,10 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader
 
-from licenseguard.core.context import Context
-from licenseguard.core.evaluator import Finding
-from licenseguard.core.sbom import SBOM
-from licenseguard.limitations import KNOWN_LIMITATIONS
+from obligo.core.context import Context
+from obligo.core.evaluator import Finding
+from obligo.core.sbom import SBOM
+from obligo.limitations import KNOWN_LIMITATIONS
 
 _TEMPLATES_DIR = Path(__file__).parent / "templates"
 

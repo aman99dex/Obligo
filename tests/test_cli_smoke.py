@@ -1,7 +1,7 @@
 from typer.testing import CliRunner
 
-from licenseguard.cli import app
-from licenseguard.core.context import load_context
+from obligo.cli import app
+from obligo.core.context import load_context
 
 runner = CliRunner()
 
@@ -78,9 +78,9 @@ def test_scan_codebase_strict_fails_on_skipped_scanner(tmp_path, monkeypatch):
 
 
 def test_scan_report_survives_broken_history_db(tmp_path, monkeypatch):
-    # An unwritable ~/.licenseguard/db.sqlite must never destroy the report
+    # An unwritable ~/.obligo/db.sqlite must never destroy the report
     # of a scan that succeeded.
-    import licenseguard.cli as cli_module
+    import obligo.cli as cli_module
 
     def explode(*args, **kwargs):
         raise OSError("disk full")
@@ -173,7 +173,7 @@ def test_scan_codebase_sarif_output_is_valid_shape(tmp_path, monkeypatch):
     doc = _json.loads(result.stdout)
     assert doc["version"] == "2.1.0"
     run = doc["runs"][0]
-    assert run["tool"]["driver"]["name"] == "LicenseGuard"
+    assert run["tool"]["driver"]["name"] == "Obligo"
     # The offline-unresolved license produces an unknown-severity finding →
     # SARIF "note" result referencing the package.
     assert any(r["ruleId"] == "unknown" for r in run["results"])

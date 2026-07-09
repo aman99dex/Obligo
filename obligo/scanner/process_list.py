@@ -13,9 +13,9 @@ import shutil
 import subprocess
 from datetime import datetime, timezone
 
-from licenseguard.core.sbom import SBOM, Package
-from licenseguard.errors import LicenseGuardError
-from licenseguard.scanner.docker_image import scan_docker_image
+from obligo.core.sbom import SBOM, Package
+from obligo.errors import ObligoError
+from obligo.scanner.docker_image import scan_docker_image
 
 logger = logging.getLogger(__name__)
 
@@ -33,9 +33,9 @@ def _extract_images(pods_json: dict) -> list[str]:
 
 def scan_k8s(namespace: str | None = None, kubeconfig: str | None = None) -> SBOM:
     if shutil.which("kubectl") is None:
-        raise LicenseGuardError(
+        raise ObligoError(
             "kubectl is not installed or not on PATH. Install it and configure "
-            "a kubeconfig before running `licenseguard scan k8s`."
+            "a kubeconfig before running `obligo scan k8s`."
         )
 
     cmd = ["kubectl", "get", "pods", "-o", "json"]
@@ -48,7 +48,7 @@ def scan_k8s(namespace: str | None = None, kubeconfig: str | None = None) -> SBO
 
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
     if result.returncode != 0:
-        raise LicenseGuardError(
+        raise ObligoError(
             f"kubectl failed to list pods:\n{result.stderr.strip()}\n\n"
             "Check that your kubeconfig is set and the cluster is reachable "
             "(`kubectl cluster-info`)."
@@ -57,7 +57,7 @@ def scan_k8s(namespace: str | None = None, kubeconfig: str | None = None) -> SBO
     try:
         pods_json = json.loads(result.stdout or "{}")
     except json.JSONDecodeError as exc:
-        raise LicenseGuardError(f"Could not parse kubectl output as JSON: {exc}") from exc
+        raise ObligoError(f"Could not parse kubectl output as JSON: {exc}") from exc
 
     images = _extract_images(pods_json)
     if not images:
@@ -69,7 +69,7 @@ def scan_k8s(namespace: str | None = None, kubeconfig: str | None = None) -> SBO
     for image_ref in images:
         try:
             docker_sbom = scan_docker_image(image_ref)
-        except LicenseGuardError as exc:
+        except ObligoError as exc:
             warnings.append(
                 f"Pod image {image_ref} was NOT scanned: {exc} — cluster images "
                 "are pulled and scanned with the local syft, so this machine "

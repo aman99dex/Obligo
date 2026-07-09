@@ -1,6 +1,6 @@
 """
-Single source of truth for LicenseGuard's known limitations — mirrored in
-README.md's "Known limitations" section, the `licenseguard limitations`
+Single source of truth for Obligo's known limitations — mirrored in
+README.md's "Known limitations" section, the `obligo limitations`
 command, every scan's terminal banner, the HTML report footer, and JSON
 output. A compliance tool that hides its own blind spots is worse than one
 that has none and says so — this list exists to travel with the tool into
@@ -23,7 +23,7 @@ def _rules_db_size() -> str:
     # here drifted out of sync with the YAML within two releases, which is
     # a bad look for the transparency feature specifically.
     try:
-        from licenseguard.license_db.loader import load_rules
+        from obligo.license_db.loader import load_rules
 
         tiers = Counter(rule.risk_tier for rule in load_rules())
         return (
@@ -87,7 +87,7 @@ KNOWN_LIMITATIONS: list[Limitation] = [
         summary="syft frequently returns no license metadata for compiled binaries",
         detail=(
             "The `redis` and `terraform` binaries both come back with `licenses: []` "
-            "from syft. LicenseGuard covers known cases via package-name pattern "
+            "from syft. Obligo covers known cases via package-name pattern "
             "matching, but any commercial license not yet in the rules database, on "
             "a package syft can't fingerprint by content, will silently read as "
             '"unknown" rather than being caught.'
@@ -108,7 +108,7 @@ KNOWN_LIMITATIONS: list[Limitation] = [
         summary='BSL\'s "Change Date" time-bomb isn\'t parsed',
         detail=(
             "The Business Source License auto-converts to a GPL-compatible license "
-            "after a fixed date (typically 4 years). LicenseGuard flags BSL-1.1 "
+            "after a fixed date (typically 4 years). Obligo flags BSL-1.1 "
             "packages as commercial-risk unconditionally and does not check whether "
             "a given release has already converted."
         ),

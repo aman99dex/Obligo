@@ -17,7 +17,7 @@ jobs:
           python-version: "3.12"
       - name: Verify tag matches package version
         run: |
-          pkg_version=$(python -c "import pathlib, re; print(re.search(r'__version__ = \"([^\"]+)\"', pathlib.Path('licenseguard/__init__.py').read_text()).group(1))")
+          pkg_version=$(python -c "import pathlib, re; print(re.search(r'__version__ = \"([^\"]+)\"', pathlib.Path('obligo/__init__.py').read_text()).group(1))")
           tag_version="${GITHUB_REF_NAME#v}"
           if [ "$pkg_version" != "$tag_version" ]; then
             echo "Tag $GITHUB_REF_NAME does not match __version__ $pkg_version" >&2

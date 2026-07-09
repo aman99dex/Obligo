@@ -20,7 +20,7 @@ jobs:
       - name: Install ruff
         run: pip install ruff
       - name: Lint
-        run: ruff check licenseguard tests
+        run: ruff check obligo tests
 
   test:
     strategy:
@@ -51,4 +51,4 @@ jobs:
           npm install -g license-checker
 
       - name: Run tests with coverage
-        run: pytest tests/ --cov=licenseguard --cov-report=term-missing --cov-fail-under=75
+        run: pytest tests/ --cov=obligo --cov-report=term-missing --cov-fail-under=75

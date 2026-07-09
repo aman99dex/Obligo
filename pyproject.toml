@@ -1,5 +1,5 @@
 [project]
-name = "licenseguard"
+name = "obligo"
 dynamic = ["version"]
 description = "Deployment-context-aware license compliance scanner"
 readme = "README.md"
@@ -45,13 +45,15 @@ dependencies = [
     "tomli>=2.0; python_version < '3.11'",
 ]
 
-# [project.urls] deliberately absent until the repository has a public
-# remote — wrong links on a PyPI page are worse than none. Add Homepage/
-# Changelog entries when publishing.
+[project.urls]
+Homepage = "https://github.com/aman99dex/Obligo"
+Repository = "https://github.com/aman99dex/Obligo"
+Changelog = "https://github.com/aman99dex/Obligo/blob/main/CHANGELOG.md"
+Issues = "https://github.com/aman99dex/Obligo/issues"
 
 [project.optional-dependencies]
 # SSH remote scanning pulls in paramiko's native cffi/cryptography chain —
-# kept out of the default install so `pipx install licenseguard` stays
+# kept out of the default install so `pipx install obligo` stays
 # lightweight on the minimal/air-gapped environments the tool targets.
 ssh = [
     "paramiko>=3.4",
@@ -65,17 +67,17 @@ dev = [
 ]
 
 [project.scripts]
-licenseguard = "licenseguard.cli:app"
+obligo = "obligo.cli:app"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.version]
-path = "licenseguard/__init__.py"
+path = "obligo/__init__.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["licenseguard"]
+packages = ["obligo"]
 
 [tool.ruff]
 line-length = 100
@@ -91,4 +93,4 @@ ignore = [
 # B008 (function call in argument default) and B904 (raise-from in except)
 # are Typer's own idioms: options ARE typer.Option() defaults, and
 # typer.Exit is control flow, not an error to chain.
-"licenseguard/cli.py" = ["B008", "B904"]
+"obligo/cli.py" = ["B008", "B904"]

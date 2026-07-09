@@ -13,8 +13,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from licenseguard.scanner.docker_image import scan_docker_image
-from licenseguard.scanner.manifests import (
+from obligo.scanner.docker_image import scan_docker_image
+from obligo.scanner.manifests import (
     scan_bundler,
     scan_cargo,
     scan_composer,
@@ -68,7 +68,7 @@ def test_scan_npm_soft_fails_on_tool_execution_error(tmp_path, monkeypatch):
 
 def _fake_project_venv(tmp_path):
     # scan_pip refuses to run without a project environment (falling back to
-    # the current interpreter would report LicenseGuard's own deps) — give
+    # the current interpreter would report Obligo's own deps) — give
     # the fixture project one.
     python = tmp_path / ".venv" / "bin" / "python"
     python.parent.mkdir(parents=True)
@@ -104,8 +104,8 @@ def test_scan_pip_soft_fails_on_tool_execution_error(tmp_path, monkeypatch):
 
 def test_scan_pip_skips_rather_than_scanning_own_interpreter(tmp_path, monkeypatch):
     # No project venv anywhere: the scan must skip loudly, never fall back
-    # to inspecting the interpreter LicenseGuard itself runs in (which would
-    # report LicenseGuard's own dependencies as the target project's).
+    # to inspecting the interpreter Obligo itself runs in (which would
+    # report Obligo's own dependencies as the target project's).
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/pip-licenses")
 
     def _explode(*args, **kwargs):
@@ -308,7 +308,7 @@ def test_scan_npm_scoped_package_key_without_version(tmp_path, monkeypatch):
 def test_run_tool_timeout_degrades_to_nonzero_exit(tmp_path, monkeypatch):
     # A hung external tool must come back as a synthetic non-zero result so
     # every scanner's warn-and-skip path handles it — not hang CI forever.
-    from licenseguard.scanner.manifests import _run_tool
+    from obligo.scanner.manifests import _run_tool
 
     def hang(cmd, **kwargs):
         raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout", 300))
@@ -325,7 +325,7 @@ def test_run_tool_missing_binary_degrades_to_nonzero_exit(tmp_path, monkeypatch)
     def missing(cmd, **kwargs):
         raise FileNotFoundError(f"No such file or directory: {cmd[0]!r}")
 
-    from licenseguard.scanner.manifests import _run_tool
+    from obligo.scanner.manifests import _run_tool
 
     monkeypatch.setattr(subprocess, "run", missing)
     result = _run_tool(["cargo", "license", "--json"], tmp_path)
@@ -338,7 +338,7 @@ def test_scan_codebase_records_skipped_scanners_in_sbom_warnings(tmp_path, monke
     # log line — otherwise JSON/CI consumers see an incomplete scan as clean.
     # The pinned requirements.txt doubles as a lockfile, so the static
     # fallback still reports the package (license unresolved offline).
-    from licenseguard.scanner.codebase import scan_codebase
+    from obligo.scanner.codebase import scan_codebase
 
     (tmp_path / "requirements.txt").write_text("requests==2.31.0\n")
     monkeypatch.setattr(shutil, "which", lambda name: None)

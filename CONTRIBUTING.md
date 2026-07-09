@@ -16,13 +16,13 @@ External tools some tests/scanners shell out to (see README's install table):
 ```bash
 pytest tests/ -v                                        # full suite
 pytest tests/test_fuzz.py -v                             # property-based fuzzing only
-pytest tests/ --cov=licenseguard --cov-report=term-missing
+pytest tests/ --cov=obligo --cov-report=term-missing
 ```
 
 ## Adding or changing a license rule
 
-Rules live in `licenseguard/license_db/rules/{safe,copyleft,commercial}.yaml`, loaded and
-validated by `licenseguard/license_db/loader.py`. Each entry:
+Rules live in `obligo/license_db/rules/{safe,copyleft,commercial}.yaml`, loaded and
+validated by `obligo/license_db/loader.py`. Each entry:
 
 ```yaml
 - id: EXAMPLE-1.0
@@ -48,7 +48,7 @@ validated by `licenseguard/license_db/loader.py`. Each entry:
 
 ## Adding a new scanner ecosystem
 
-Follow the existing dispatcher pattern in `licenseguard/scanner/codebase.py`
+Follow the existing dispatcher pattern in `obligo/scanner/codebase.py`
 (`scan_npm`/`scan_pip`/`scan_go`): detect the manifest file, shell out to an
 ecosystem-appropriate license tool, parse its output into `Package` objects, register the
 detection in `scan_codebase()`'s dispatch logic.

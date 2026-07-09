@@ -25,7 +25,7 @@ body:
   - type: input
     id: detected-license
     attributes:
-      label: License LicenseGuard detected (or "none"/"unknown" if that's the issue)
+      label: License Obligo detected (or "none"/"unknown" if that's the issue)
       placeholder: "e.g. RSALv2-OR-SSPLv1"
 
   - type: textarea
@@ -56,8 +56,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: LicenseGuard version
-      placeholder: "output of `licenseguard --version` or the pip/git version you installed"
+      label: Obligo version
+      placeholder: "output of `obligo --version` or the pip/git version you installed"
     validations:
       required: true
 
@@ -65,4 +65,4 @@ body:
     id: scan-command
     attributes:
       label: Scan command used
-      placeholder: "e.g. licenseguard scan docker redis:latest --context context.yaml"
+      placeholder: "e.g. obligo scan docker redis:latest --context context.yaml"

@@ -1,8 +1,8 @@
 import pytest
 import yaml
 
-from licenseguard.errors import LicenseGuardError
-from licenseguard.license_db.loader import (
+from obligo.errors import ObligoError
+from obligo.license_db.loader import (
     context_matches,
     find_rules_for_package,
     load_rules,
@@ -36,7 +36,7 @@ def test_load_rules_validates_condition_paths(tmp_path):
             ]
         )
     )
-    with pytest.raises(LicenseGuardError):
+    with pytest.raises(ObligoError):
         load_rules(bad_rules_dir)
 
 
@@ -76,7 +76,7 @@ def test_load_rules_rejects_numeric_operator_on_non_numeric_field(tmp_path):
             ]
         )
     )
-    with pytest.raises(LicenseGuardError):
+    with pytest.raises(ObligoError):
         load_rules(bad_rules_dir)
 
 
@@ -122,7 +122,7 @@ def test_readme_limitations_mirror_limitations_py():
     # appear verbatim as a bold entry in README's Known limitations section.
     from pathlib import Path
 
-    from licenseguard.limitations import KNOWN_LIMITATIONS
+    from obligo.limitations import KNOWN_LIMITATIONS
 
     readme = Path(__file__).parent.parent / "README.md"
     text = readme.read_text(encoding="utf-8")

@@ -2,5 +2,5 @@
 and exit 2, instead of a raw traceback."""
 
 
-class LicenseGuardError(Exception):
+class ObligoError(Exception):
     """Raised for user-facing errors: bad context.yaml, malformed rules, scanner failures."""

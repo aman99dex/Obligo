@@ -1,4 +1,4 @@
-# LicenseGuard system design
+# Obligo system design
 
 This document explains how the pieces fit together — not a spec for what
 the product does (see README.md for that), but a map for anyone about to
@@ -31,10 +31,10 @@ Every command follows the same four-stage pipeline:
    violation conditions against your `Context` (from `context.yaml`), and
    produces deduplicated `Finding`s.
 4. **Report** — `reporter/terminal.py` or `reporter/html.py` renders the
-   findings; `storage.py` records the run to SQLite for `licenseguard
+   findings; `storage.py` records the run to SQLite for `obligo
    history`.
 
-`licenseguard scan codebase`/`docker`/`ssh`/`k8s` all funnel into this same
+`obligo scan codebase`/`docker`/`ssh`/`k8s` all funnel into this same
 pipeline via `cli.py`'s `_run_scan_command` — only step 1 (which scanner
 runs) differs per command.
 
@@ -47,7 +47,7 @@ runs) differs per command.
 | `license_db/` | `loader.py` (rule schema, YAML loading, the condition-matching DSL) + `rules/*.yaml` (the actual rule data — safe/copyleft/commercial/no_license/custom). |
 | `scanner/` | `manifests.py` (7 per-ecosystem tool-shelling scanners), `codebase.py` (manifest discovery + orchestration + compose/vendored scanning), `docker_image.py` (syft), `remote.py` (SSH/bastion), `process_list.py` (kubectl). |
 | `reporter/` | `terminal.py` (Rich table / JSON), `html.py` (self-contained HTML report). |
-| `rules_wizard.py` | Interactive Y/N rule authoring (`licenseguard db add`). |
+| `rules_wizard.py` | Interactive Y/N rule authoring (`obligo db add`). |
 | `storage.py` | SQLite scan-history persistence. |
 | `bundle.py` | Air-gapped tarball packaging. |
 | `limitations.py` | The single source of truth for known limitations, surfaced in the CLI, HTML report, and JSON output. |
@@ -144,14 +144,14 @@ INFO file-level), `commercial.yaml` (SUL-1.0, BSL-1.1, SSPL-1.0, Elastic-2.0,
 Commons-Clause, CC-BY-NC, PolyForm-Noncommercial, JSON — deployment-
 topology-gated restrictions, the category no other scanner models), and
 `no_license.yaml` (see above). Wizard-generated rules live OUTSIDE the
-package in `~/.licenseguard/rules/custom.yaml` (loader.USER_RULES_DIR) and
+package in `~/.obligo/rules/custom.yaml` (loader.USER_RULES_DIR) and
 are layered over the built-ins on load — site-packages may be read-only and
 is wiped on upgrade. A policy file's `rules_dir` layers a third tier on top
 (same id = override, new id = append).
 
 ### Adding a rule without writing YAML
 
-`licenseguard db add` (`rules_wizard.py`) walks a fixed Y/N decision tree —
+`obligo db add` (`rules_wizard.py`) walks a fixed Y/N decision tree —
 does it require source disclosure (and how much), does it trigger on
 network use, does it restrict paid distribution (with optional company-size
 tiers), does it forbid competing with the vendor, does it restrict
@@ -216,10 +216,10 @@ corresponding to one rule-trigger concept: `customers_pay`,
   caught real surprises (`license_finder`'s exit-1-on-normal-operation and
   banner-before-JSON, syft's `binary` artifact type needing the same `os`
   ecosystem treatment as `apk`/`deb`/`rpm`).
-- **New license rule**: run `licenseguard db add` first. Fall back to
+- **New license rule**: run `obligo db add` first. Fall back to
   hand-written YAML in `license_db/rules/` only for logic the wizard's
   fixed question set can't express.
-- **Known limitations**: `licenseguard/limitations.py`'s `KNOWN_LIMITATIONS`
+- **Known limitations**: `obligo/limitations.py`'s `KNOWN_LIMITATIONS`
   list is mirrored into README.md's "Known limitations" section (parity
   enforced by `tests/test_license_db.py::test_readme_limitations_mirror_limitations_py`) and
   surfaced in every scan's terminal banner, the HTML footer, and JSON

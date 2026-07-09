@@ -9,17 +9,17 @@ environment is missing: `package-lock.json` (v1/v2/v3), `yarn.lock`,
 `pnpm-lock.yaml`, `poetry.lock`, `uv.lock`, pinned `requirements.txt`,
 `Cargo.lock`, `Gemfile.lock`, `composer.lock`. Licenses come from
 composer.lock directly or the public registries (npm/PyPI/crates.io/
-RubyGems) with a persistent `~/.licenseguard/registry-cache.json`;
+RubyGems) with a persistent `~/.obligo/registry-cache.json`;
 `--offline` forbids network and unresolved licenses surface as
 unknown-severity findings (never as clean). New `lockfile-fallback-is-static`
 known limitation documents the blind spots.
 
-**Policy as code (`.licenseguard.yaml`)**: auditable waivers ("commercial
+**Policy as code (`.obligo.yaml`)**: auditable waivers ("commercial
 license purchased", with required reason and optional expiry — suppressed
 findings stay in the report's `waived` key and expired waivers warn),
 `fail_on` severity threshold (also `--fail-on critical|warning|unknown|info|never`
 on every scan command), and `rules_dir` layering custom rules over the
-built-in DB. The `db add` wizard now writes to `~/.licenseguard/rules/`
+built-in DB. The `db add` wizard now writes to `~/.obligo/rules/`
 instead of inside site-packages (which was read-only on pipx/system
 installs and wiped on every upgrade); user rules layer automatically.
 
@@ -38,9 +38,9 @@ Dependency-Track) and `-f sarif` (SARIF 2.1.0 for GitHub code-scanning
 annotations). The `no-sbom-export` limitation is retired.
 
 **Distribution**: PyPI-ready packaging (full metadata, `py.typed`,
-`python -m licenseguard`, hatch-managed single-source version), paramiko
+`python -m obligo`, hatch-managed single-source version), paramiko
 moved to the `[ssh]` extra with a lazy import (`pip install
-'licenseguard[ssh]'`), a composite GitHub Action (`action.yml`), a
+'obligo[ssh]'`), a composite GitHub Action (`action.yml`), a
 batteries-included Dockerfile (syft + pip-licenses + license-checker
 preinstalled), and a `.pre-commit-hooks.yaml`.
 
@@ -97,14 +97,14 @@ from a clean one:**
   a stray banner on stdout degrades to a skipped scanner instead of
   crashing the whole scan.
 - Subprocess timeouts everywhere: 300s per manifest tool
-  (`LICENSEGUARD_TOOL_TIMEOUT`), 600s for syft (`LICENSEGUARD_SYFT_TIMEOUT`),
-  1800s for scancode (`LICENSEGUARD_SCANCODE_TIMEOUT`); a missing binary
+  (`OBLIGO_TOOL_TIMEOUT`), 600s for syft (`OBLIGO_SYFT_TIMEOUT`),
+  1800s for scancode (`OBLIGO_SCANCODE_TIMEOUT`); a missing binary
   behind a shim degrades the same way (124/127 synthetic exits).
-- `scan pip` never falls back to inspecting LicenseGuard's own interpreter
-  when the project has no venv — that reported LicenseGuard's own
+- `scan pip` never falls back to inspecting Obligo's own interpreter
+  when the project has no venv — that reported Obligo's own
   dependencies as the target's. It now skips loudly.
 - Scan-history recording can no longer destroy a successful report: an
-  unwritable `~/.licenseguard/db.sqlite` logs a warning and continues.
+  unwritable `~/.obligo/db.sqlite` logs a warning and continues.
 - SSH/k8s image scans that can't reach an image emit explicit per-image
   "NOT scanned … findings INCOMPLETE" warnings and the docs/help text now
   state the pull-with-local-syft model plainly.
@@ -127,7 +127,7 @@ from a clean one:**
 afterthought.** Previously, "no LICENSE file / no license field anywhere"
 and "a license was declared but not recognized" both collapsed into the
 same `unknown`-severity bucket — and `unknown` sorted *below* `info`,
-making it the least visible finding LicenseGuard produced. Now:
+making it the least visible finding Obligo produced. Now:
 - `NO-LICENSE-FOUND` is its own canonical id (`core/license_normalize.py`)
   with a real rule (`license_db/rules/no_license.yaml`): CRITICAL under
   `distributed`/`embedded`/`saas`, WARNING under `internal`. Legally, no
@@ -144,7 +144,7 @@ making it the least visible finding LicenseGuard produced. Now:
   have zero license info by construction) now correctly flow through
   `NO-LICENSE-FOUND` instead of a hardcoded, now-stale `"unknown"` literal.
 
-**New: `licenseguard db add`**, an interactive Y/N wizard
+**New: `obligo db add`**, an interactive Y/N wizard
 (`rules_wizard.py`) that builds a new license rule without hand-writing
 YAML — walks the same condition shapes already used across
 `copyleft.yaml`/`commercial.yaml` (disclosure scope, network triggers,
@@ -248,7 +248,7 @@ Also in this release:
 - Fixed a pre-existing inconsistency where `scan docker`/`scan k8s` tagged OS packages
   (apk/deb/rpm) as `ecosystem="docker"` instead of `ecosystem="os"`, which was a
   prerequisite for the fix above.
-- `licenseguard limitations` command, a terminal banner on every scan, an HTML report
+- `obligo limitations` command, a terminal banner on every scan, an HTML report
   footer, and a `known_limitations` key in `--json` output — known limitations now
   travel with the tool instead of living only in the README.
 - `--json` output shape changed from a bare findings list to

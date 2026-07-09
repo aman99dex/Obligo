@@ -11,13 +11,13 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from licenseguard.cli import app
-from licenseguard.core.context import load_context
-from licenseguard.core.evaluator import evaluate
-from licenseguard.errors import LicenseGuardError
-from licenseguard.license_db.loader import find_rule_by_id, load_rules
-from licenseguard.scanner.codebase import extract_compose_images, scan_codebase
-from licenseguard.scanner.docker_image import detect_private_registry
+from obligo.cli import app
+from obligo.core.context import load_context
+from obligo.core.evaluator import evaluate
+from obligo.errors import ObligoError
+from obligo.license_db.loader import find_rule_by_id, load_rules
+from obligo.scanner.codebase import extract_compose_images, scan_codebase
+from obligo.scanner.docker_image import detect_private_registry
 from tests.conftest import make_context
 
 runner = CliRunner()
@@ -41,7 +41,7 @@ def test_nonexistent_path_raises_clean_error():
 
 def test_malformed_package_json_does_not_crash_scan(tmp_path):
     (tmp_path / "package.json").write_text("{not valid json,,,")
-    with pytest.raises(LicenseGuardError):
+    with pytest.raises(ObligoError):
         scan_codebase(tmp_path)
 
 
@@ -93,7 +93,7 @@ def test_docker_compose_empty_file(tmp_path):
 def test_path_is_a_file_not_a_directory(tmp_path):
     f = tmp_path / "not_a_dir.txt"
     f.write_text("hello")
-    with pytest.raises(LicenseGuardError):
+    with pytest.raises(ObligoError):
         scan_codebase(f)
 
 
@@ -145,7 +145,7 @@ def test_monorepo_walk_skips_ignored_dirs(tmp_path):
     nested_in_ignored = tmp_path / "node_modules" / "some-dep"
     nested_in_ignored.mkdir(parents=True)
     (nested_in_ignored / "package.json").write_text(json.dumps({"name": "some-dep", "version": "1.0.0"}))
-    from licenseguard.scanner.codebase import _find_manifest_dirs
+    from obligo.scanner.codebase import _find_manifest_dirs
 
     found = _find_manifest_dirs(tmp_path)
     assert found["npm"] == [tmp_path]
@@ -155,7 +155,7 @@ def test_poetry_project_resolves_venv_via_poetry_env_info(tmp_path, monkeypatch)
     import shutil
     import subprocess
 
-    from licenseguard.scanner.manifests import _target_python
+    from obligo.scanner.manifests import _target_python
 
     (tmp_path / "pyproject.toml").write_text("[tool.poetry]\nname = \"x\"\nversion = \"0.1.0\"\n")
     fake_venv = tmp_path / "fake-poetry-venv"
@@ -176,7 +176,7 @@ def test_poetry_project_resolves_venv_via_poetry_env_info(tmp_path, monkeypatch)
 def test_non_poetry_pyproject_does_not_invoke_poetry(tmp_path, monkeypatch):
     import shutil
 
-    from licenseguard.scanner.manifests import _target_python
+    from obligo.scanner.manifests import _target_python
 
     # A pyproject.toml without a [tool.poetry] table (e.g. plain setuptools/
     # hatch config) must not be treated as a Poetry project.
@@ -193,10 +193,10 @@ def test_permission_denied_directory_gives_clean_error(tmp_path):
     os.chmod(restricted, 0o000)
     try:
         # Should either scan cleanly (root/owner can still read) or raise a
-        # LicenseGuardError — never an unhandled PermissionError.
+        # ObligoError — never an unhandled PermissionError.
         try:
             scan_codebase(restricted)
-        except LicenseGuardError:
+        except ObligoError:
             pass
     finally:
         os.chmod(restricted, 0o755)
@@ -208,14 +208,14 @@ def test_permission_denied_directory_gives_clean_error(tmp_path):
 def test_empty_context_yaml_gives_clean_error(tmp_path):
     ctx_path = tmp_path / "context.yaml"
     ctx_path.write_text("")
-    with pytest.raises(LicenseGuardError):
+    with pytest.raises(ObligoError):
         load_context(ctx_path)
 
 
 def test_context_yaml_only_comments(tmp_path):
     ctx_path = tmp_path / "context.yaml"
     ctx_path.write_text("# just comments\n# nothing else\n")
-    with pytest.raises(LicenseGuardError):
+    with pytest.raises(ObligoError):
         load_context(ctx_path)
 
 
@@ -235,7 +235,7 @@ def test_context_yaml_nonsense_boolean_string_rejected(tmp_path):
     ctx_path.write_text(
         "deployment_model: internal\ncustomers_pay: 'maybe'\ncompany:\n  employee_count: 5\n  total_funding_usd: 0\n"
     )
-    with pytest.raises(LicenseGuardError):
+    with pytest.raises(ObligoError):
         load_context(ctx_path)
 
 
@@ -244,7 +244,7 @@ def test_context_yaml_unknown_field_rejected(tmp_path):
     ctx_path.write_text(
         "deployment_model: internal\ntypo_field: true\ncompany:\n  employee_count: 5\n  total_funding_usd: 0\n"
     )
-    with pytest.raises(LicenseGuardError):
+    with pytest.raises(ObligoError):
         load_context(ctx_path)
 
 
@@ -263,21 +263,21 @@ def test_context_yaml_employee_count_non_numeric_string_rejected(tmp_path):
     ctx_path.write_text(
         "deployment_model: internal\ncompany:\n  employee_count: 'fifteen'\n  total_funding_usd: 0\n"
     )
-    with pytest.raises(LicenseGuardError):
+    with pytest.raises(ObligoError):
         load_context(ctx_path)
 
 
 def test_context_yaml_missing_company_block(tmp_path):
     ctx_path = tmp_path / "context.yaml"
     ctx_path.write_text("deployment_model: internal\n")
-    with pytest.raises(LicenseGuardError):
+    with pytest.raises(ObligoError):
         load_context(ctx_path)
 
 
 def test_context_yaml_null_deployment_model(tmp_path):
     ctx_path = tmp_path / "context.yaml"
     ctx_path.write_text("deployment_model: null\ncompany:\n  employee_count: 5\n  total_funding_usd: 0\n")
-    with pytest.raises(LicenseGuardError):
+    with pytest.raises(ObligoError):
         load_context(ctx_path)
 
 
@@ -297,7 +297,7 @@ def test_context_file_valid_json_also_parses(tmp_path):
 
 
 def test_nonexistent_context_file_gives_clean_error(tmp_path):
-    with pytest.raises(LicenseGuardError):
+    with pytest.raises(ObligoError):
         load_context(tmp_path / "does_not_exist.yaml")
 
 
@@ -357,7 +357,7 @@ def test_load_rules_non_list_top_level_raises(tmp_path):
     rules_dir = tmp_path / "rules"
     rules_dir.mkdir()
     (rules_dir / "bad.yaml").write_text("just: a mapping, not a list\n")
-    with pytest.raises(LicenseGuardError):
+    with pytest.raises(ObligoError):
         load_rules(rules_dir)
 
 
@@ -424,7 +424,7 @@ def test_scan_ssh_malformed_targets_rejected_or_handled(tmp_path, target):
     ],
 )
 def test_normalize_tricky_real_world_strings_never_crash(raw):
-    from licenseguard.core.license_normalize import normalize
+    from obligo.core.license_normalize import normalize
 
     result = normalize(raw)
     assert isinstance(result, str)
@@ -434,7 +434,7 @@ def test_normalize_parenthesized_spdx_expression_resolves_not_just_avoids_crashi
     # This used to be lumped into the "never crash" isinstance-only check
     # above, which would have stayed green even if this returned "unknown" —
     # pin the actual expected value now that parens are unwrapped.
-    from licenseguard.core.license_normalize import normalize
+    from obligo.core.license_normalize import normalize
 
     assert normalize("(MIT OR Apache-2.0)") == "MIT OR Apache-2.0"
 
@@ -442,7 +442,7 @@ def test_normalize_parenthesized_spdx_expression_resolves_not_just_avoids_crashi
 def test_package_with_empty_name_does_not_crash_evaluator(rules):
     from datetime import datetime, timezone
 
-    from licenseguard.core.sbom import SBOM, Package
+    from obligo.core.sbom import SBOM, Package
 
     pkg = Package(name="", version=None, raw_license="MIT", license_id="MIT", ecosystem="npm", source="test")
     sbom = SBOM(packages=[pkg], scan_target="test", scanned_at=datetime.now(timezone.utc), scanner="test")
@@ -454,7 +454,7 @@ def test_package_with_empty_name_does_not_crash_evaluator(rules):
 def test_large_sbom_10000_packages_completes(rules):
     from datetime import datetime, timezone
 
-    from licenseguard.core.sbom import SBOM, Package
+    from obligo.core.sbom import SBOM, Package
 
     packages = [
         Package(
@@ -479,7 +479,7 @@ def test_large_sbom_10000_packages_completes(rules):
 def test_duplicate_package_names_different_versions_both_tracked(rules):
     from datetime import datetime, timezone
 
-    from licenseguard.core.sbom import SBOM, Package
+    from obligo.core.sbom import SBOM, Package
 
     packages = [
         Package(name="n8n", version="1.0.0", raw_license="SUL-1.0", license_id="SUL-1.0", ecosystem="npm", source="test"),

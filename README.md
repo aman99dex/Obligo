@@ -1,6 +1,6 @@
-# LicenseGuard
+# Obligo
 
-LicenseGuard scans codebases, Docker images, remote servers, and Kubernetes
+Obligo scans codebases, Docker images, remote servers, and Kubernetes
 clusters for every package they contain, normalizes each package's license,
 and evaluates it against **how you actually deploy the software** — not just
 what the license string says.
@@ -14,7 +14,7 @@ fastest-growing category of licenses — n8n's Sustainable Use License,
 HashiCorp's Business Source License, MongoDB/Elasticsearch's SSPL, Redis's
 RSALv2/SSPLv1, Elastic License 2.0 — all restrict use based on deployment
 topology: who operates the software, where it runs, who pays for it, who can
-see its UI. LicenseGuard is the only scanner that models that.
+see its UI. Obligo is the only scanner that models that.
 
 This project exists because a real audit found that a company had forked n8n
 and was preparing to ship it to customer infrastructure as a paid product —
@@ -53,7 +53,7 @@ a clear SUL §7 violation that no existing scanner would have caught.
   `uv.lock`, pinned `requirements.txt`, `Cargo.lock`, `Gemfile.lock`,
   `composer.lock`) is parsed instead and licenses are resolved from the
   public registry (cached across runs; `--offline` to forbid network).
-- **Policy as code**: a per-repo `.licenseguard.yaml` carries auditable
+- **Policy as code**: a per-repo `.obligo.yaml` carries auditable
   waivers ("we bought the n8n commercial license", with reason and expiry),
   a `fail_on` severity threshold for CI, and a custom-rules directory that
   layers over the built-in database.
@@ -77,10 +77,10 @@ a clear SUL §7 violation that no existing scanner would have caught.
 ## Installation
 
 ```bash
-pipx install licenseguard          # recommended for CLI use (once published)
-pip install licenseguard           # or plain pip
-pip install 'licenseguard[ssh]'    # + SSH remote scanning (pulls paramiko)
-python -m licenseguard --help      # works without PATH setup
+pipx install obligo          # recommended for CLI use (once published)
+pip install obligo           # or plain pip
+pip install 'obligo[ssh]'    # + SSH remote scanning (pulls paramiko)
+python -m obligo --help      # works without PATH setup
 ```
 
 From a checkout:
@@ -94,11 +94,11 @@ Or use the batteries-included Docker image (ships syft, pip-licenses, and
 license-checker so nothing else needs installing):
 
 ```bash
-docker build -t licenseguard .
-docker run --rm -v "$PWD:/scan" licenseguard scan codebase /scan -c /scan/context.yaml
+docker build -t obligo .
+docker run --rm -v "$PWD:/scan" obligo scan codebase /scan -c /scan/context.yaml
 ```
 
-External tools LicenseGuard shells out to when present (all optional — for
+External tools Obligo shells out to when present (all optional — for
 npm/pip/cargo/bundler/composer the lockfile fallback covers their absence):
 
 | Tool | Needed for | Install |
@@ -115,22 +115,22 @@ npm/pip/cargo/bundler/composer the lockfile fallback covers their absence):
 | `kubectl` | Kubernetes scanning | `brew install kubectl` |
 | `docker` | `--offline` local-image scanning | already required for most workflows |
 
-Run `licenseguard doctor` any time to see what's installed and what's missing.
+Run `obligo doctor` any time to see what's installed and what's missing.
 
 ## Quick start
 
 ```bash
-licenseguard init                                    # writes context.yaml with every field commented
-licenseguard db list                                 # every license in the rules database
-licenseguard db show SUL-1.0                         # full rule: conditions, remediation, tiers
-licenseguard db add                                  # interactive wizard; saves to ~/.licenseguard/rules/
+obligo init                                    # writes context.yaml with every field commented
+obligo db list                                 # every license in the rules database
+obligo db show SUL-1.0                         # full rule: conditions, remediation, tiers
+obligo db add                                  # interactive wizard; saves to ~/.obligo/rules/
 
-licenseguard scan codebase ./my-project --context context.yaml
-licenseguard scan codebase ./my-project -f sarif -o licenseguard.sarif   # GitHub code scanning
-licenseguard scan codebase ./my-project -f cyclonedx -o sbom.json       # Dependency-Track
-licenseguard scan docker n8nio/n8n:latest --context context.yaml
-licenseguard scan ssh ubuntu@host --key ./key.pem --context context.yaml
-licenseguard scan k8s --namespace production --context context.yaml
+obligo scan codebase ./my-project --context context.yaml
+obligo scan codebase ./my-project -f sarif -o obligo.sarif   # GitHub code scanning
+obligo scan codebase ./my-project -f cyclonedx -o sbom.json       # Dependency-Track
+obligo scan docker n8nio/n8n:latest --context context.yaml
+obligo scan ssh ubuntu@host --key ./key.pem --context context.yaml
+obligo scan k8s --namespace production --context context.yaml
 ```
 
 Exit codes are CI-friendly: **0** clean, **1** when any finding meets the
@@ -143,7 +143,7 @@ incomplete scan.
 GitHub Actions (composite action in this repo):
 
 ```yaml
-- uses: <owner>/licenseguard@v1
+- uses: aman99dex/Obligo@v1
   with:
     context-file: context.yaml
     fail-on: warning
@@ -154,13 +154,13 @@ pre-commit:
 
 ```yaml
 repos:
-  - repo: <this repo's URL>
+  - repo: https://github.com/aman99dex/Obligo
     rev: v0.5.0
     hooks:
-      - id: licenseguard
+      - id: obligo
 ```
 
-## Policy file (.licenseguard.yaml)
+## Policy file (.obligo.yaml)
 
 Decisions the scan can't know about live in a per-repo policy file, picked
 up automatically (or via `--policy`):
@@ -182,21 +182,21 @@ surfaces as a warning until renewed or removed.
 ## Command reference
 
 ```text
-licenseguard init [path] [--force]
-licenseguard doctor
-licenseguard limitations
-licenseguard history [--limit N]
-licenseguard db list | db show <license-id> | db add
-licenseguard bundle create [--output FILE] [--include-syft/--no-syft]
+obligo init [path] [--force]
+obligo doctor
+obligo limitations
+obligo history [--limit N]
+obligo db list | db show <license-id> | db add
+obligo bundle create [--output FILE] [--include-syft/--no-syft]
 
-licenseguard scan codebase <path> --context <file> [--deep] [--offline] [--strict]
+obligo scan codebase <path> --context <file> [--deep] [--offline] [--strict]
                        [--policy FILE] [--fail-on LEVEL]
                        [--format terminal|html|json|cyclonedx|sarif] [--output FILE] [--quiet]
-licenseguard scan docker <image> --context <file> [--offline] [--strict] [...]
-licenseguard scan ssh <user@host> --context <file> [--key PEM] [--target-key PEM]
+obligo scan docker <image> --context <file> [--offline] [--strict] [...]
+obligo scan ssh <user@host> --context <file> [--key PEM] [--target-key PEM]
                        [--bastion user@host] [--port N] [--password]
                        [--insecure-accept-hostkeys] [--strict] [...]
-licenseguard scan k8s [--namespace NS] [--kubeconfig FILE] --context <file> [--strict] [...]
+obligo scan k8s [--namespace NS] [--kubeconfig FILE] --context <file> [--strict] [...]
 ```
 
 - `--deep` on `scan codebase` runs a slower ScanCode text-detection pass to
@@ -213,7 +213,7 @@ licenseguard scan k8s [--namespace NS] [--kubeconfig FILE] --context <file> [--s
   daemon are reported as explicitly NOT scanned.
 - `--password` on `scan ssh` never accepts a value; it always prompts
   interactively via `getpass`.
-- Every scan is recorded to `~/.licenseguard/db.sqlite`; `licenseguard
+- Every scan is recorded to `~/.obligo/db.sqlite`; `obligo
   history` shows past runs. A failure to record never blocks the report.
 
 ## The context.yaml model
@@ -265,8 +265,8 @@ without a bespoke boolean-logic DSL). Numeric fields support operators:
 
 ## Known limitations (read this before trusting a clean scan)
 
-This section mirrors `licenseguard/limitations.py` (also shown by
-`licenseguard limitations`, in every scan banner, and in JSON/HTML output);
+This section mirrors `obligo/limitations.py` (also shown by
+`obligo limitations`, in every scan banner, and in JSON/HTML output);
 a unit test keeps the two in sync.
 
 **Modification tracking is opt-in per package for OS packages.** When `modified_packages` is set it is authoritative for every ecosystem: only listed packages count as modified. When it is NOT set, `you_distribute_modified_version` still applies globally to all non-OS packages (OS-level packages always default to 'not modified' unless listed). The remaining edge case: forgetting to list a package you did modify silently under-reports it as merely 'distributed unmodified' (a warning, not the modified-distribution critical). Double-check `modified_packages` covers everything you actually changed.
@@ -275,11 +275,11 @@ a unit test keeps the two in sync.
 
 **Multi-license findings can't distinguish 'pick one' from 'all apply'.** SPDX `OR` (choice) and `AND` (all apply) are now evaluated with their real semantics: an `AND` component always fires at full severity, and an `OR` violation is downgraded to a warning when a provably clean alternative branch exists (you can elect the clean license instead). The residual ambiguity: strings joined with `; ` or ` / ` — and Debian-style copyright aggregates where each license covers *different files* (e.g. `libwmf` listing AGPL-3, GD, ISC, LGPL-2) — are treated as a choice (`OR`). For a per-file aggregate that guess is wrong and the downgraded warning should really be a critical; the finding message says so explicitly, but the severity can't.
 
-**syft frequently returns no license metadata for compiled binaries.** The `redis` and `terraform` binaries both come back with `licenses: []` from syft. LicenseGuard covers known cases via package-name pattern matching, but any commercial license not yet in the rules database, on a package syft can't fingerprint by content, will silently read as "unknown" rather than being caught.
+**syft frequently returns no license metadata for compiled binaries.** The `redis` and `terraform` binaries both come back with `licenses: []` from syft. Obligo covers known cases via package-name pattern matching, but any commercial license not yet in the rules database, on a package syft can't fingerprint by content, will silently read as "unknown" rather than being caught.
 
 **No version-specific license tracking.** MongoDB, Elasticsearch, and Redis have all changed licenses across versions. The rules database reflects each package's current dominant license family, not necessarily the exact terms of the specific version you're running.
 
-**BSL's "Change Date" time-bomb isn't parsed.** The Business Source License auto-converts to a GPL-compatible license after a fixed date (typically 4 years). LicenseGuard flags BSL-1.1 packages as commercial-risk unconditionally and does not check whether a given release has already converted.
+**BSL's "Change Date" time-bomb isn't parsed.** The Business Source License auto-converts to a GPL-compatible license after a fixed date (typically 4 years). Obligo flags BSL-1.1 packages as commercial-risk unconditionally and does not check whether a given release has already converted.
 
 **Rules database is a minimum viable set, not exhaustive.** 20 safe licenses, 15 copyleft, 9 commercial families. Real-world scans will surface "uncatalogued license" INFO findings for legitimate-but-unmodeled licenses — intentional (never silently clean), but noise scales with codebase diversity.
 
@@ -319,7 +319,7 @@ Action/Docker/pre-commit distribution (0.5.0).
    `--allow-sudo` flag, for hosts where the scanning user has no other way
    to see container state.
 6. **Team storage backend**: Postgres + a minimal web view over the existing
-   SQLite schema, so `licenseguard history` becomes a shared dashboard.
+   SQLite schema, so `obligo history` becomes a shared dashboard.
 7. **Bundle ScanCode for true air-gap parity**, or replace it with a lighter
    pure-Python license-text matcher for the common ~50 license texts.
 
@@ -328,8 +328,8 @@ Action/Docker/pre-commit distribution (0.5.0).
 ```bash
 pytest tests/                                      # 276 tests
 pytest tests/test_fuzz.py -v                       # property-based fuzzing (hypothesis)
-pytest tests/ --cov=licenseguard --cov-report=term-missing
-ruff check licenseguard tests
+pytest tests/ --cov=obligo --cov-report=term-missing
+ruff check obligo tests
 ```
 
 `tests/test_fuzz.py` fuzzes `normalize()`, `evaluate()`, `Context`
@@ -341,14 +341,14 @@ that no hand-written test would have found.
 ## Project layout
 
 ```text
-licenseguard/
+obligo/
 ├── cli.py                        # Typer app — every command
-├── policy.py                     # .licenseguard.yaml: waivers, fail_on, rules_dir
+├── policy.py                     # .obligo.yaml: waivers, fail_on, rules_dir
 ├── limitations.py                # single source of truth for known blind spots
 ├── storage.py                    # SQLite scan history
 ├── bundle.py                     # air-gap bundle creation
 ├── rules_wizard.py               # interactive `db add` rule builder
-├── errors.py                     # LicenseGuardError
+├── errors.py                     # ObligoError
 ├── core/
 │   ├── context.py                # Pydantic Context/Company models + loader
 │   ├── evaluator.py              # SBOM × Context → Findings (SPDX OR/AND, dedup, tiers)
@@ -369,5 +369,5 @@ licenseguard/
 │   ├── terminal.py               # Rich table, --json, exit codes
 │   ├── standards.py              # CycloneDX 1.5 + SARIF 2.1.0 export
 │   └── html.py + templates/      # self-contained dark-theme report
-└── templates/context.yaml.j2     # `licenseguard init` template
+└── templates/context.yaml.j2     # `obligo init` template
 ```

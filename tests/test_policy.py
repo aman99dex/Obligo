@@ -1,14 +1,14 @@
-"""Policy layer: .licenseguard.yaml loading, waiver application, fail_on
+"""Policy layer: .obligo.yaml loading, waiver application, fail_on
 thresholds, and custom-rules layering."""
 
 from datetime import date, timedelta
 
 import pytest
 
-from licenseguard.core.evaluator import Finding
-from licenseguard.errors import LicenseGuardError
-from licenseguard.license_db.loader import load_rules
-from licenseguard.policy import (
+from obligo.core.evaluator import Finding
+from obligo.errors import ObligoError
+from obligo.license_db.loader import load_rules
+from obligo.policy import (
     Policy,
     Waiver,
     apply_waivers,
@@ -34,22 +34,22 @@ def test_load_policy_missing_file_is_empty_policy(tmp_path):
 
 
 def test_load_policy_malformed_yaml_is_hard_error(tmp_path):
-    p = tmp_path / ".licenseguard.yaml"
+    p = tmp_path / ".obligo.yaml"
     p.write_text("fail_on: [unclosed")
-    with pytest.raises(LicenseGuardError):
+    with pytest.raises(ObligoError):
         load_policy(p)
 
 
 def test_load_policy_unknown_field_is_hard_error(tmp_path):
     # A typo'd key silently ignored is a policy that half-applies.
-    p = tmp_path / ".licenseguard.yaml"
+    p = tmp_path / ".obligo.yaml"
     p.write_text("fail_onn: warning\n")
-    with pytest.raises(LicenseGuardError):
+    with pytest.raises(ObligoError):
         load_policy(p)
 
 
 def test_load_policy_resolves_relative_rules_dir_against_policy_file(tmp_path):
-    p = tmp_path / ".licenseguard.yaml"
+    p = tmp_path / ".obligo.yaml"
     p.write_text("rules_dir: my-rules\n")
     policy = load_policy(p)
     assert policy.rules_dir == tmp_path / "my-rules"

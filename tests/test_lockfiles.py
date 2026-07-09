@@ -3,8 +3,8 @@ registry lookup with mocked HTTP, and the scan_codebase fallback wiring."""
 
 import json
 
-import licenseguard.scanner.lockfiles as lockfiles
-from licenseguard.scanner.lockfiles import (
+import obligo.scanner.lockfiles as lockfiles
+from obligo.scanner.lockfiles import (
     LockedPackage,
     _parse_composer_lock,
     _parse_gemfile_lock,
@@ -195,7 +195,7 @@ def test_scan_codebase_falls_back_to_lockfile_when_tool_missing(tmp_path, monkey
     # license-checker — previously scanned silently clean.
     import shutil as _shutil
 
-    from licenseguard.scanner.codebase import scan_codebase
+    from obligo.scanner.codebase import scan_codebase
 
     (tmp_path / "package.json").write_text(json.dumps({"name": "app", "version": "1.0.0"}))
     (tmp_path / "package-lock.json").write_text(

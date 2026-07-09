@@ -1,5 +1,5 @@
 """
-The core of LicenseGuard: `evaluate()` takes an SBOM (what's installed) and
+The core of Obligo: `evaluate()` takes an SBOM (what's installed) and
 a Context (how you deploy it) and produces `Finding`s by matching each
 package's license against the rules database (license_db/loader.py), then
 checking each matching rule's violation conditions against the Context.
@@ -23,11 +23,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from licenseguard.core.context import Context
-from licenseguard.core.license_normalize import UNRECOGNIZED_LICENSE, normalize
-from licenseguard.core.sbom import SBOM, Package
-from licenseguard.core.severity import SEVERITY_ORDER
-from licenseguard.license_db.loader import (
+from obligo.core.context import Context
+from obligo.core.license_normalize import UNRECOGNIZED_LICENSE, normalize
+from obligo.core.sbom import SBOM, Package
+from obligo.core.severity import SEVERITY_ORDER
+from obligo.license_db.loader import (
     LicenseRule,
     Tier,
     Violation,
@@ -231,7 +231,7 @@ def _evaluate_license_expression(
                     license_id=component,
                     severity="info",
                     message=f"Licensed under {component}, which is not yet in "
-                    "LicenseGuard's rules database. Manual review recommended.",
+                    "Obligo's rules database. Manual review recommended.",
                     remediation=None,
                     package_name=package.name,
                     declared_license=license_id,

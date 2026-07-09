@@ -7,10 +7,10 @@ pollute or depend on the production rules database.
 
 import typer
 
-from licenseguard.core.evaluator import evaluate
-from licenseguard.core.sbom import SBOM, Package
-from licenseguard.license_db.loader import load_rules
-from licenseguard.rules_wizard import run_wizard
+from obligo.core.evaluator import evaluate
+from obligo.core.sbom import SBOM, Package
+from obligo.license_db.loader import load_rules
+from obligo.rules_wizard import run_wizard
 from tests.conftest import make_context
 
 

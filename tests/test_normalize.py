@@ -1,6 +1,6 @@
 import pytest
 
-from licenseguard.core.license_normalize import normalize
+from obligo.core.license_normalize import normalize
 
 
 @pytest.mark.parametrize(

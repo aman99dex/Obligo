@@ -2,10 +2,10 @@ from datetime import datetime, timezone
 
 import pytest
 
-from licenseguard.core.evaluator import evaluate
-from licenseguard.core.license_normalize import UNRECOGNIZED_LICENSE
-from licenseguard.core.sbom import SBOM, Package
-from licenseguard.core.severity import SEVERITY_ORDER
+from obligo.core.evaluator import evaluate
+from obligo.core.license_normalize import UNRECOGNIZED_LICENSE
+from obligo.core.sbom import SBOM, Package
+from obligo.core.severity import SEVERITY_ORDER
 from tests.conftest import make_context
 
 
@@ -150,7 +150,7 @@ def test_tier_eligibility_startup_tier_included_when_company_qualifies(rules):
 
 
 def test_tier_eligibility_excludes_startup_when_over_employee_threshold(rules):
-    from licenseguard.core.context import Company, Context
+    from obligo.core.context import Company, Context
 
     ctx = Context(
         deployment_model="distributed",

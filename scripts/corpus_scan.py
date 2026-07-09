@@ -28,10 +28,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from licenseguard.core.context import load_context  # noqa: E402
-from licenseguard.core.evaluator import evaluate  # noqa: E402
-from licenseguard.license_db.loader import load_rules  # noqa: E402
-from licenseguard.scanner.docker_image import scan_docker_image  # noqa: E402
+from obligo.core.context import load_context  # noqa: E402
+from obligo.core.evaluator import evaluate  # noqa: E402
+from obligo.license_db.loader import load_rules  # noqa: E402
+from obligo.scanner.docker_image import scan_docker_image  # noqa: E402
 
 IMAGES = [
     "nginx:latest",

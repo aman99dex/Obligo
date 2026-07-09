@@ -9,10 +9,10 @@ import json
 from rich.console import Console
 from rich.table import Table
 
-from licenseguard.core.evaluator import Finding
-from licenseguard.core.severity import SEVERITY_LABEL, SEVERITY_ORDER, SEVERITY_STYLE
-from licenseguard.limitations import KNOWN_LIMITATIONS
-from licenseguard.policy import FailOn, WaivedFinding, exit_code_for
+from obligo.core.evaluator import Finding
+from obligo.core.severity import SEVERITY_LABEL, SEVERITY_ORDER, SEVERITY_STYLE
+from obligo.limitations import KNOWN_LIMITATIONS
+from obligo.policy import FailOn, WaivedFinding, exit_code_for
 
 
 def render_json(
@@ -46,7 +46,7 @@ def render_terminal(
     unknown = [f for f in findings if f.severity == "unknown"]
 
     if not quiet:
-        console.print(f"\n[bold]LicenseGuard[/bold] — scan target: [cyan]{scan_target}[/cyan]\n")
+        console.print(f"\n[bold]Obligo[/bold] — scan target: [cyan]{scan_target}[/cyan]\n")
 
         if findings:
             table = Table(show_lines=True)

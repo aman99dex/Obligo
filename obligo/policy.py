@@ -1,6 +1,6 @@
 """
-Project policy: the per-repo `.licenseguard.yaml` file that adapts
-LicenseGuard's behavior to decisions the scan itself can't know about —
+Project policy: the per-repo `.obligo.yaml` file that adapts
+Obligo's behavior to decisions the scan itself can't know about —
 "we purchased the n8n commercial license" (waivers), "our CI should fail on
 unknown licenses too" (fail_on), "we maintain our own rules for internal
 components" (rules_dir).
@@ -19,11 +19,11 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from licenseguard.core.evaluator import Finding
-from licenseguard.core.severity import SEVERITY_ORDER
-from licenseguard.errors import LicenseGuardError
+from obligo.core.evaluator import Finding
+from obligo.core.severity import SEVERITY_ORDER
+from obligo.errors import ObligoError
 
-DEFAULT_POLICY_FILENAME = ".licenseguard.yaml"
+DEFAULT_POLICY_FILENAME = ".obligo.yaml"
 
 FailOn = Literal["critical", "warning", "unknown", "info", "never"]
 
@@ -76,7 +76,7 @@ def load_policy(path: Path) -> Policy:
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     except yaml.YAMLError as exc:
-        raise LicenseGuardError(f"Could not parse policy file {path} as YAML: {exc}") from exc
+        raise ObligoError(f"Could not parse policy file {path} as YAML: {exc}") from exc
     try:
         policy = Policy.model_validate(raw)
     except ValidationError as exc:
@@ -84,7 +84,7 @@ def load_policy(path: Path) -> Policy:
         for err in exc.errors():
             field = ".".join(str(p) for p in err["loc"]) or "<root>"
             messages.append(f"  - {field}: {err['msg']}")
-        raise LicenseGuardError(
+        raise ObligoError(
             f"Invalid policy file {path}:\n" + "\n".join(messages)
         ) from exc
     if policy.rules_dir is not None and not policy.rules_dir.is_absolute():

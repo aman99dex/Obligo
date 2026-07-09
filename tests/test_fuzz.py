@@ -12,12 +12,12 @@ from datetime import datetime, timezone
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
-from licenseguard.core.context import Company, Context
-from licenseguard.core.evaluator import evaluate
-from licenseguard.core.license_normalize import normalize
-from licenseguard.core.sbom import SBOM, Package
-from licenseguard.errors import LicenseGuardError
-from licenseguard.license_db.loader import context_matches, load_rules
+from obligo.core.context import Company, Context
+from obligo.core.evaluator import evaluate
+from obligo.core.license_normalize import normalize
+from obligo.core.sbom import SBOM, Package
+from obligo.errors import ObligoError
+from obligo.license_db.loader import context_matches, load_rules
 
 _RULES = load_rules()
 
@@ -148,5 +148,5 @@ def test_context_matches_never_raises_unexpected_exception(condition):
     try:
         result = context_matches(ctx, condition)
         assert isinstance(result, bool)
-    except LicenseGuardError:
+    except ObligoError:
         pass  # acceptable: explicit, typed error for a malformed operator

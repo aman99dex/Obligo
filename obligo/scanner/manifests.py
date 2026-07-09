@@ -10,7 +10,7 @@ scan (`scan_codebase` in codebase.py continues with whatever other
 ecosystems it found). A malformed *input* file the scanner can directly
 inspect before ever shelling out (currently only `scan_npm`'s
 `package.json`) is a different failure class — a manifest-authoring bug
-worth surfacing loudly — and still raises `LicenseGuardError`.
+worth surfacing loudly — and still raises `ObligoError`.
 """
 
 import json
@@ -21,16 +21,16 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from licenseguard.core.license_normalize import normalize
-from licenseguard.core.sbom import Package
-from licenseguard.errors import LicenseGuardError
+from obligo.core.license_normalize import normalize
+from obligo.core.sbom import Package
+from obligo.errors import ObligoError
 
 logger = logging.getLogger(__name__)
 
 # go-licenses triggers a Go build (module downloads over the network), cargo/
 # composer/license_finder can all reach out too — without a ceiling, a hung
 # tool freezes a CI job forever with no diagnostic.
-_TOOL_TIMEOUT_SECONDS = int(os.environ.get("LICENSEGUARD_TOOL_TIMEOUT", "300"))
+_TOOL_TIMEOUT_SECONDS = int(os.environ.get("OBLIGO_TOOL_TIMEOUT", "300"))
 
 
 def _run_tool(
@@ -49,7 +49,7 @@ def _run_tool(
             cmd,
             returncode=124,
             stdout="",
-            stderr=f"timed out after {timeout}s (override with LICENSEGUARD_TOOL_TIMEOUT)",
+            stderr=f"timed out after {timeout}s (override with OBLIGO_TOOL_TIMEOUT)",
         )
     except FileNotFoundError as exc:
         return subprocess.CompletedProcess(cmd, returncode=127, stdout="", stderr=str(exc))
@@ -63,7 +63,7 @@ def scan_npm(project_path: Path) -> list[Package]:
     try:
         json.loads(package_json.read_text())
     except json.JSONDecodeError as exc:
-        raise LicenseGuardError(
+        raise ObligoError(
             f"{package_json} is not valid JSON ({exc}). license-checker would "
             "silently report zero packages for this — fix the manifest and re-scan."
         ) from exc
@@ -144,7 +144,7 @@ def _poetry_python(project_path: Path) -> str | None:
 def _target_python(project_path: Path) -> str | None:
     """Finds the project's own interpreter so pip-licenses inspects the
     packages actually installed for this project, not whatever environment
-    LicenseGuard itself happens to be running in."""
+    Obligo itself happens to be running in."""
     poetry_python = _poetry_python(project_path)
     if poetry_python:
         return poetry_python
@@ -165,14 +165,14 @@ def scan_pip(project_path: Path) -> list[Package]:
 
     target_python = _target_python(project_path)
     if target_python is None:
-        # Falling back to the current interpreter would report LicenseGuard's
+        # Falling back to the current interpreter would report Obligo's
         # OWN dependencies as if they were the target project's — a plausible-
         # looking but entirely wrong result. Skipping loudly is the only
         # honest option.
         logger.warning(
             "No project environment found in %s (looked for .venv/, venv/, and "
             "a poetry env) — skipping pip scan rather than inspecting "
-            "LicenseGuard's own interpreter. Install the project's dependencies "
+            "Obligo's own interpreter. Install the project's dependencies "
             "into a local venv and re-scan.",
             project_path,
         )
