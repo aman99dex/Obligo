@@ -1,5 +1,10 @@
 # Obligo
 
+[![PyPI](https://img.shields.io/pypi/v/obligo)](https://pypi.org/project/obligo/)
+[![Python](https://img.shields.io/pypi/pyversions/obligo)](https://pypi.org/project/obligo/)
+[![CI](https://github.com/aman99dex/Obligo/actions/workflows/test.yml/badge.svg)](https://github.com/aman99dex/Obligo/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Obligo scans codebases, Docker images, remote servers, and Kubernetes
 clusters for every package they contain, normalizes each package's license,
 and evaluates it against **how you actually deploy the software** — not just
