@@ -493,3 +493,11 @@ def test_duplicate_package_names_different_versions_both_tracked(rules):
     # Same package name twice (different versions) — dedup is by name, so it
     # collapses to one entry in affected_packages rather than two.
     assert critical[0].affected_packages == ["n8n"]
+
+
+def test_malformed_docker_compose_degrades_to_warning(tmp_path):
+    # A broken compose file is an input problem, not a scan-crashing one.
+    (tmp_path / "docker-compose.yml").write_text("services: [unclosed")
+    sbom = scan_codebase(tmp_path)
+    assert sbom.compose_images == []
+    assert any("not valid YAML" in w for w in sbom.warnings)

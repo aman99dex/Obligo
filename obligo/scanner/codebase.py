@@ -240,8 +240,26 @@ def scan_codebase(project_path: Path, deep: bool = False, online: bool = True) -
         compose_images: list[str] = []
         for compose_name in ("docker-compose.yml", "docker-compose.yaml"):
             compose_path = project_path / compose_name
-            if compose_path.exists():
-                compose_images.extend(extract_compose_images(compose_path))
+            # Path.exists() is NOT permission-safe on Linux: stat() on a
+            # child of a search-denied directory raises EACCES (macOS
+            # returns False), so an unreadable scan root crashed here with
+            # a raw PermissionError instead of degrading. Malformed YAML in
+            # a compose file is the same class of input problem.
+            try:
+                if compose_path.exists():
+                    compose_images.extend(extract_compose_images(compose_path))
+            except OSError as exc:
+                logger.warning(
+                    "Could not read %s (%s) — skipping compose-image extraction",
+                    compose_path,
+                    exc,
+                )
+            except yaml.YAMLError as exc:
+                logger.warning(
+                    "%s is not valid YAML (%s) — skipping compose-image extraction",
+                    compose_path,
+                    exc,
+                )
 
         if not scanners_used and not compose_images:
             logger.warning(

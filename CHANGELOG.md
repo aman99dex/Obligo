@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.1 — Linux permission fix
+
+**Fixed: unreadable scan roots crashed with a raw `PermissionError` on
+Linux.** `Path.exists()` is not permission-safe on Linux — `stat()` on a
+child of a search-denied directory raises `EACCES` (macOS returns `False`),
+so the docker-compose detection in `scan_codebase` leaked a traceback
+instead of degrading. Caught by the CI matrix's first run on
+ubuntu-latest, right after the 0.5.0 release was cut on macOS. Compose
+detection now warns and continues on both permission errors and malformed
+compose YAML (which would previously also have crashed the scan).
+
+Also the first release under the **Obligo** name (renamed from
+LicenseGuard, which was taken on PyPI).
+
 ## 0.5.0 — Bare-checkout scanning, policy as code, standard formats, distribution
 
 **Lockfile static scanning — a freshly cloned repo is now scannable.** Every
