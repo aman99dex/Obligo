@@ -61,7 +61,7 @@ Read this before quoting it:
 49 other packages from the lockfiles of axios, excalidraw, vue, poetry, pydantic, ripgrep, bat, traefik,
 discourse, monica, gson, shiro, zulip and Bravo and read their licence files. 47 could be scored and
 45 were right (95.7%). Most are plain MIT or Apache packages, so this says little about hard cases. It was
-part of the work on this project, not an external audit. The later fixes changed none of the 49 answers.
+part of the work on this project, not an external audit. The later fixes changed none of the 45 answers rerun; the 4 Composer packages were not rerun.
 
 Where Obligo is wrong: PyPI classifiers that name a family but no version (psycopg2, packaging,
 text-unidecode, docutils), a POM saying "LGPL" without a version (jasperreports), an incomplete gemspec

@@ -165,7 +165,7 @@
       applies_to: library
       severity: critical
       message: >
-        A AGPL-3.0 library is part of the proprietary application you
+        An AGPL-3.0 library is part of the proprietary application you
         distribute. AGPL-3.0 covers the combined program as a whole, so
         everyone who receives it is entitled to its complete source under
         AGPL-3.0, unmodified library or not.
@@ -180,7 +180,7 @@
       applies_to: standalone
       severity: warning
       message: >
-        A AGPL-3.0 program ships alongside your proprietary application.
+        An AGPL-3.0 program ships alongside your proprietary application.
         Separate programs on one medium are allowed ("mere aggregation"),
         but you owe recipients that program's corresponding source and
         licence text.
