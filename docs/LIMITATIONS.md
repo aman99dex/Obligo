@@ -8,7 +8,7 @@ It applies one published reading of each licence to the facts in your context.ya
 
 ## Licences are what packages declare, not what every file says
 
-Registries hold what the author typed. A package that declares MIT and vendors a GPL file scans as MIT. Licence texts are read only for npm and NuGet packages with unusable metadata, and only if the file is one common licence and nothing else. Elsewhere, metadata that just says 'see LICENSE' is reported as unknown unless deps.dev has identified the file. `--deep` runs ScanCode over the checkout, not over the dependencies.
+Registries hold what the author typed. A package that declares MIT and vendors a GPL file scans as MIT. Licence texts are read only for npm and NuGet packages with unusable metadata, and only if the file is one common licence and nothing else. A restriction written as a title-case heading or inside the copyright line can be missed. Elsewhere, metadata that just says 'see LICENSE' is reported as unknown unless deps.dev has identified the file. `--deep` runs ScanCode over the checkout, not over the dependencies.
 
 ## A GPL library is assumed to be part of your program
 
