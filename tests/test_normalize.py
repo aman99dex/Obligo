@@ -18,7 +18,7 @@ from obligo.core.license_normalize import normalize
         ("AGPL-3.0-only", "AGPL-3.0"),
         ("Sustainable Use License", "SUL-1.0"),
         ("BSL-1.1", "BSL-1.1"),
-        # Found via real-world testing against Neoflo's invoice-validator-be:
+        # Found by scanning a real backend service:
         ("3-Clause BSD License", "BSD-3-Clause"),
         ("MIT-CMU", "MIT-CMU"),
         ("GNU General Public License (GPL)", "GPL-2.0"),
