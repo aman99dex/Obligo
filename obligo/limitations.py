@@ -1,13 +1,10 @@
 """
-Single source of truth for Obligo's known limitations — mirrored in
-README.md's "Known limitations" section, the `obligo limitations`
-command, every scan's terminal banner, the HTML report footer, and JSON
-output. A compliance tool that hides its own blind spots is worse than one
-that has none and says so — this list exists to travel with the tool into
-the hands of users who never read the README.
-"""
+What Obligo gets wrong or cannot see. The single source for the
+`obligo limitations` command, the scan banner, the HTML footer, JSON output
+and docs/LIMITATIONS.md, which a test keeps identical to `as_markdown()`:
 
-from collections import Counter
+    python -c "from obligo.limitations import as_markdown; print(as_markdown(), end='')"
+"""
 
 from pydantic import BaseModel
 
@@ -18,182 +15,121 @@ class Limitation(BaseModel):
     detail: str
 
 
-def _rules_db_size() -> str:
-    # Counted from the actual rules DB at import time — a hardcoded count
-    # here drifted out of sync with the YAML within two releases, which is
-    # a bad look for the transparency feature specifically.
-    try:
-        from obligo.license_db.loader import load_rules
-
-        tiers = Counter(rule.risk_tier for rule in load_rules())
-        return (
-            f"{tiers.get('safe', 0)} safe licenses, {tiers.get('copyleft', 0)} copyleft, "
-            f"{tiers.get('commercial', 0)} commercial families"
-        )
-    except Exception:
-        return "a few dozen license families"
-
-
 KNOWN_LIMITATIONS: list[Limitation] = [
     Limitation(
-        id="global-context-flag",
-        summary="Modification tracking is opt-in per package for OS packages",
+        id="not-legal-advice",
+        summary="Obligo is not legal advice",
         detail=(
-            "When `modified_packages` is set it is authoritative for every ecosystem: "
-            "only listed packages count as modified. When it is NOT set, "
-            "`you_distribute_modified_version` still applies globally to all non-OS "
-            "packages (OS-level packages always default to 'not modified' unless "
-            "listed). The remaining edge case: forgetting to list a package you did "
-            "modify silently under-reports it as merely 'distributed unmodified' "
-            "(a warning, not the modified-distribution critical). Double-check "
-            "`modified_packages` covers everything you actually changed."
+            "It applies one published reading of each licence to the facts in your context.yaml. "
+            "Licence texts leave room for argument and your contracts may change the answer. Use "
+            "it to find what a lawyer should look at, not to replace one."
         ),
     ),
     Limitation(
-        id="go-monorepo-overmatch",
-        summary="Go monorepo package-pattern matching is a per-case allowlist, not a structural fix",
+        id="declared-licences",
+        summary="Licences are what packages declare, not what every file says",
         detail=(
-            "BSL-1.1's patterns (`*/hashicorp/consul/*`, etc.) are needed because "
-            "syft reports Go packages by full module path, not bare name — but the "
-            "same glob that correctly catches Terraform's own internal subpackages "
-            "also catches sibling packages published from the same repo under a "
-            "different license. The confirmed real-world case (`hashicorp/consul/api`, "
-            "actually MPL-2.0, swept into a false BSL-1.1 finding in grafana/grafana, "
-            "prometheus, influxdb, and traefik) is now fixed via an explicit "
-            "`package_exclude_patterns` entry on the BSL-1.1 rule. The residual risk "
-            "runs the other direction: an as-yet-undiscovered sibling package under a "
-            "different license would still be swept in until someone adds it to "
-            "`package_exclude_patterns`."
+            "Registries hold what the author typed. A package that declares MIT and vendors a GPL "
+            "file scans as MIT, and one whose metadata only says 'see LICENSE file' is reported as "
+            "unknown, because Obligo does not read licence texts itself. deps.dev, which does, "
+            "fills part of the gap. `--deep` runs ScanCode over the checkout, not over the "
+            "dependencies."
         ),
     ),
     Limitation(
-        id="multi-license-and-vs-or",
-        summary="Multi-license findings can't distinguish 'pick one' from 'all apply'",
+        id="library-use-is-assumed",
+        summary="A GPL library is assumed to be part of your program",
         detail=(
-            "SPDX `OR` (choice) and `AND` (all apply) are now evaluated with their "
-            "real semantics: an `AND` component always fires at full severity, and "
-            "an `OR` violation is downgraded to a warning when a provably clean "
-            "alternative branch exists (you can elect the clean license instead). "
-            "The residual ambiguity: strings joined with `; ` or ` / ` — and "
-            "Debian-style copyright aggregates where each license covers "
-            "*different files* (e.g. `libwmf` listing AGPL-3, GD, ISC, LGPL-2) — "
-            "are treated as a choice (`OR`). For a per-file aggregate that guess is "
-            "wrong and the downgraded warning should really be a critical; the "
-            "finding message says so explicitly, but the severity can't."
+            "A runtime dependency is treated as linked into the application. If you only run it "
+            "as a separate process, the critical finding is wrong for you: waive it. The reverse "
+            "holds for OS packages and image binaries, which are treated as separate programs."
         ),
     ),
     Limitation(
-        id="missing-binary-license-metadata",
-        summary="syft frequently returns no license metadata for compiled binaries",
+        id="modified-packages",
+        summary="Obligo only knows about modifications you tell it about",
         detail=(
-            "The `redis` and `terraform` binaries both come back with `licenses: []` "
-            "from syft. Obligo covers known cases via package-name pattern "
-            "matching, but any commercial license not yet in the rules database, on "
-            "a package syft can't fingerprint by content, will silently read as "
-            '"unknown" rather than being caught.'
+            "Forks have to be listed in `modified_packages`. When the list is set, everything not "
+            "on it counts as unmodified. When it is not, `you_distribute_modified_version` applies "
+            "to every package except OS packages."
         ),
     ),
     Limitation(
-        id="no-version-specific-tracking",
-        summary="No version-specific license tracking",
+        id="dev-dependencies",
+        summary="Development dependencies are not always recognisable",
         detail=(
-            "MongoDB, Elasticsearch, and Redis have all changed licenses across "
-            "versions. The rules database reflects each package's current dominant "
-            "license family, not necessarily the exact terms of the specific version "
-            "you're running."
+            "npm, pnpm, Poetry, uv, Composer, Maven and Gradle record them. For yarn.lock, "
+            "Cargo.lock and Gemfile.lock they are derived from the manifests next to the lockfile. "
+            "requirements.txt, go.mod and NuGet do not say, so everything there counts as shipped, "
+            "which can turn a test tool into a false alarm."
         ),
     ),
     Limitation(
-        id="bsl-change-date-unparsed",
-        summary='BSL\'s "Change Date" time-bomb isn\'t parsed',
+        id="ambiguous-joins",
+        summary="Some licence lists do not say whether they mean 'and' or 'or'",
         detail=(
-            "The Business Source License auto-converts to a GPL-compatible license "
-            "after a fixed date (typically 4 years). Obligo flags BSL-1.1 "
-            "packages as commercial-risk unconditionally and does not check whether "
-            "a given release has already converted."
+            "SPDX expressions are evaluated exactly. Lists joined with '; ', '/' or a comma, "
+            "including repeated PyPI classifiers, are read as a choice. When they really mean "
+            "'different files, different licences', the finding is too mild."
         ),
     ),
     Limitation(
-        id="rules-db-not-exhaustive",
-        summary="Rules database is a minimum viable set, not exhaustive",
+        id="version-history-coverage",
+        summary="Version-aware licences cover 17 products",
         detail=(
-            f"{_rules_db_size()}. Real-world scans "
-            'will surface "uncatalogued license" INFO findings for legitimate-but-'
-            "unmodeled licenses — intentional (never silently clean), but noise "
-            "scales with codebase diversity."
+            "license_history.yaml covers well-known products that changed licence, read from "
+            "their release tags. A product outside it is judged by its declared licence or by "
+            "name. Distribution packages with backports carry the upstream version's answer. "
+            "Enterprise builds under a separate contract are not covered."
         ),
     ),
     Limitation(
-        id="limited-ecosystems",
-        summary="Ecosystem coverage: npm, pip, go, cargo, bundler, composer, nuget",
+        id="binaries-without-metadata",
+        summary="A binary with no licence metadata is unknown unless its name is known",
         detail=(
-            "No pub (Dart) or SPM (Swift) support — neither has a per-dependency "
-            "license CLI as mature as pip-licenses/license-checker/go-licenses, so "
-            "rather than ship a weak approximation these are still unsupported. "
-            "`scan codebase` silently skips ecosystems it doesn't recognize rather "
-            "than erroring, so a Dart-heavy monorepo could return a suspiciously "
-            "clean result."
+            "syft reports no licence for most compiled programs. Known product names are resolved "
+            "through the version history or a rule; any other is reported as unknown, never as "
+            "clean."
         ),
     ),
     Limitation(
-        id="lockfile-fallback-is-static",
-        summary="Lockfile fallback trusts the lockfile and the registry",
+        id="ecosystems",
+        summary="No Dart, Swift, Elixir, Conan, vcpkg or Conda support",
         detail=(
-            "When the installed environment a scanner needs is missing, the "
-            "ecosystem's lockfile is parsed instead and licenses come from the "
-            "public registry (or composer.lock directly). This can't see "
-            "anything an actual install would add or change (postinstall "
-            "scripts, environment-specific resolution), skips requirements.txt "
-            "lines that aren't exact `==` pins, and inherits whatever license "
-            "metadata the registry has — which for PyPI in particular is "
-            "sometimes stale or free-text. Registry-unresolvable packages "
-            "surface as unknown-severity findings, never as clean."
+            "Projects in those ecosystems produce no packages. A Gradle project needs a "
+            "gradle.lockfile, a NuGet one packages.lock.json or a completed restore, and Go "
+            "reads go.mod, not the build graph. A manifest with nothing resolvable next to it "
+            "produces a warning; `--strict` makes that fail the build."
         ),
     ),
     Limitation(
-        id="nuget-composer-scanners-unverified",
-        summary="NuGet and Composer scanners are implemented from documented tool behavior, not live-verified",
+        id="static-resolution",
+        summary="Unlocked dependencies are not resolved",
         detail=(
-            "The Cargo (`cargo-license`) and Bundler (`license_finder`) scanners "
-            "were built and verified against real tool output — that testing is "
-            "what caught license_finder's exit-1-on-unapproved-dependencies and "
-            "banner-before-JSON behavior, neither of which is obvious from its "
-            "docs alone. The NuGet (`dotnet-project-licenses`) and Composer "
-            "(`composer licenses`) scanners were written from documented output "
-            "shapes only (no .NET SDK/PHP toolchain in the environment they were "
-            "developed in) and have not had the same live verification. Parsing "
-            "is defensive — a real-world shape surprise degrades to a warning and "
-            "an empty result rather than a crash or a wrong-but-plausible package "
-            "list — but treat findings from these two specifically with extra "
-            "scrutiny until verified against a real project."
+            "Obligo never runs a package manager. Version ranges without a lockfile are reported "
+            "as skipped. Maven versions are computed from the POMs, without profiles, "
+            "version ranges or settings.xml repositories."
         ),
     ),
     Limitation(
         id="ssh-needs-docker-group",
-        summary="SSH scanning needs Docker-group access on the remote host",
+        summary="SSH scanning needs Docker access on the remote host",
         detail=(
-            "If the SSH user can't reach the Docker socket, the tool prints a loud "
-            '"findings may be INCOMPLETE" warning rather than a silent clean scan — '
-            "but it still can't see what it can't see. It also doesn't attempt sudo."
+            "If the SSH user cannot reach the Docker socket, containers are missing from the "
+            "result and a warning says so. Obligo does not try sudo."
         ),
     ),
     Limitation(
-        id="offline-requires-local-daemon",
-        summary="--offline requires a running local Docker daemon",
-        detail="Cannot fall back to a pre-exported tarball or OCI layout.",
-    ),
-    Limitation(
-        id="airgap-bundle-excludes-scancode",
-        summary="The air-gap bundle excludes ScanCode",
+        id="airgap-bundle",
+        summary="The air-gap bundle excludes ScanCode and Python dependencies",
         detail=(
-            "Its dependency tree is too large to vendor; the bundle's manifest "
-            "documents this and tells you to `pip download` it separately if the "
-            "target environment needs the --deep pass."
+            "`obligo bundle create` packs Obligo and syft. ScanCode, needed for `--deep`, and the "
+            "Python packages Obligo imports have to be transferred separately with `pip download`."
         ),
-    ),
-    Limitation(
-        id="single-user-storage",
-        summary="Storage is single-user, local SQLite only",
-        detail="No team dashboard, no Postgres backend, no cross-laptop history.",
     ),
 ]
+
+
+def as_markdown() -> str:
+    entries = "\n".join(f"## {lim.summary}\n\n{lim.detail}\n" for lim in KNOWN_LIMITATIONS)
+    return f"# Known limitations\n\nGenerated from `obligo/limitations.py`.\n\n{entries}"

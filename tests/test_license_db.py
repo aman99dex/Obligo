@@ -116,18 +116,11 @@ def test_context_matches_missing_field_returns_false():
     assert context_matches(ctx, {"no_such_field": True}) is False
 
 
-def test_readme_limitations_mirror_limitations_py():
-    # SYSTEM_DESIGN.md claims README↔limitations.py parity is "enforced";
-    # until this test it was a manual grep. Every limitation summary must
-    # appear verbatim as a bold entry in README's Known limitations section.
+def test_limitations_page_mirrors_limitations_py():
     from pathlib import Path
 
-    from obligo.limitations import KNOWN_LIMITATIONS
+    from obligo.limitations import as_markdown
 
-    readme = Path(__file__).parent.parent / "README.md"
-    text = readme.read_text(encoding="utf-8")
-    for lim in KNOWN_LIMITATIONS:
-        assert f"**{lim.summary}.**" in text, (
-            f"Limitation '{lim.id}' ({lim.summary!r}) is missing from README.md — "
-            "regenerate the Known limitations section from limitations.py"
-        )
+    root = Path(__file__).parent.parent
+    assert (root / "docs" / "LIMITATIONS.md").read_text(encoding="utf-8") == as_markdown()
+    assert "docs/LIMITATIONS.md" in (root / "README.md").read_text(encoding="utf-8")

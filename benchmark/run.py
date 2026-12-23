@@ -32,6 +32,7 @@ from obligo.core.license_normalize import NO_LICENSE_FOUND, UNRECOGNIZED_LICENSE
 from obligo.core.sbom import SBOM, Package
 from obligo.license_db.history import effective_license
 from obligo.license_db.loader import load_rules
+from obligo.scanner import registry
 from obligo.scanner.codebase import scan_codebase
 from obligo.scanner.sbom_file import parse_purl
 
@@ -55,7 +56,8 @@ def ids(expression):
 
 def outcome(label, accepted, reported):
     """correct | wrong | silent. `reported` is the tool's licence strings."""
-    text = " AND ".join(f"({r})" for r in reported if r)
+    reported = [r for r in reported if r]
+    text = reported[0] if len(reported) == 1 else " AND ".join(f"({r})" for r in reported)
     found = ids(normalize(text)) if text else set()
     for option in (label, *accepted):
         wanted = ids(option)
@@ -111,11 +113,14 @@ def key(ecosystem, name, version):
 
 
 def run_obligo():
+    # Every tool starts without cached answers, so the times are comparable.
+    registry._CACHE_PATH = Path(tempfile.mkdtemp()) / "cache.json"
     answers = {}
     for package in scan_codebase(HERE / "fixtures").packages:
         # The declared text, unless Obligo itself concluded something else.
         licence = effective_license(package)
-        text = package.raw_license if normalize(package.raw_license) == licence else licence
+        concluded = licence not in (normalize(package.raw_license), UNRECOGNIZED_LICENSE)
+        text = licence if concluded else package.raw_license
         answers[key(package.ecosystem, package.name, package.version)] = [text]
     return answers
 
