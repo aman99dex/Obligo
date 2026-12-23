@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:  # a release runs the same checks first
 
 permissions:
   contents: read
@@ -48,6 +49,23 @@ jobs:
 
       - name: Run tests with coverage
         run: pytest tests/ --cov=obligo --cov-report=term-missing --cov-fail-under=75
+
+  action:
+    # The action must install the code it is part of, not what PyPI has.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          python -c "print('deployment_model: saas\ncompany: {employee_count: 5, total_funding_usd: 1}')" > context.yaml
+      - uses: ./
+        with:
+          path: benchmark/fixtures/bundler-1
+          format: json
+          output: out.json
+          fail-on: never
+      - run: |
+          test "$(obligo --version)" = "obligo $(grep -oP '__version__ = "\K[^"]+' obligo/__init__.py)"
+          grep -q '"packages_scanned": 18' out.json
 
   image:
     runs-on: ubuntu-latest

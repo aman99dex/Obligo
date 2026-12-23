@@ -36,8 +36,8 @@ inputs:
     description: File to write the report to (required for sarif upload)
     default: ""
   version:
-    description: Obligo version to install (PyPI requirement spec)
-    default: "obligo"
+    description: "PyPI requirement to install instead, such as obligo==0.6.0. Default: the code at the ref the action is pinned to"
+    default: ""
 
 # Inputs reach the shell as environment variables, never by ${{ }} expansion
 # inside the script: that would let a crafted value run commands.
@@ -48,7 +48,9 @@ runs:
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
-      run: pipx install "$VERSION" || pip install --user "$VERSION"
+      run: |
+        source="${VERSION:-$GITHUB_ACTION_PATH}"
+        pipx install "$source" || pip install --user "$source"
 
     - name: Scan
       shell: bash
