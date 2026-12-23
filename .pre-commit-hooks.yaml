@@ -2,7 +2,7 @@
 #
 #   repos:
 #     - repo: https://github.com/aman99dex/Obligo
-#       rev: v0.5.0
+#       rev: v0.5.1
 #       hooks:
 #         - id: obligo
 - id: obligo
@@ -14,4 +14,4 @@
   # Only re-run when dependency manifests/lockfiles change — a full scan on
   # every commit would be needless friction.
   files: >-
-    (^|/)(package(-lock)?\.json|yarn\.lock|pnpm-lock\.yaml|requirements[^/]*\.txt|pyproject\.toml|poetry\.lock|uv\.lock|setup\.py|go\.(mod|sum)|Cargo\.(toml|lock)|Gemfile(\.lock)?|composer\.(json|lock)|packages\.config|.*\.csproj)$
+    (^|/)(package(-lock)?\.json|yarn\.lock|pnpm-lock\.yaml|requirements[^/]*\.txt|pyproject\.toml|(poetry|uv|pdm|Pipfile)\.lock|setup\.py|go\.(mod|sum)|Cargo\.(toml|lock)|Gemfile(\.lock)?|composer\.(json|lock)|pom\.xml|gradle\.lockfile|packages\.(config|lock\.json)|Directory\.Packages\.props|.*\.csproj)$

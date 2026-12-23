@@ -1,15 +1,11 @@
-# Composite GitHub Action: drop Obligo into any workflow.
+# Composite GitHub Action. Pin it to a release tag or commit:
 #
-#   - uses: aman99dex/Obligo@v1        # once the repo is public
+#   - uses: aman99dex/Obligo@<tag or commit sha>
 #     with:
-#       path: .
 #       context-file: context.yaml
 #       fail-on: warning
-#       strict: "true"
 #
-# For SARIF upload to GitHub code scanning, add:
-#       format: sarif
-#       output: obligo.sarif
+# For GitHub code scanning, add `format: sarif` and `output: obligo.sarif`, then
 #   - uses: github/codeql-action/upload-sarif@v3
 #     with: { sarif_file: obligo.sarif }
 name: Obligo
@@ -43,17 +39,28 @@ inputs:
     description: Obligo version to install (PyPI requirement spec)
     default: "obligo"
 
+# Inputs reach the shell as environment variables, never by ${{ }} expansion
+# inside the script: that would let a crafted value run commands.
 runs:
   using: composite
   steps:
     - name: Install Obligo
       shell: bash
-      run: pipx install "${{ inputs.version }}" || pip install --user "${{ inputs.version }}"
+      env:
+        VERSION: ${{ inputs.version }}
+      run: pipx install "$VERSION" || pip install --user "$VERSION"
 
     - name: Scan
       shell: bash
+      env:
+        SCAN_PATH: ${{ inputs.path }}
+        CONTEXT_FILE: ${{ inputs.context-file }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        STRICT: ${{ inputs.strict }}
+        FORMAT: ${{ inputs.format }}
+        OUTPUT: ${{ inputs.output }}
       run: |
-        ARGS=(scan codebase "${{ inputs.path }}" --context "${{ inputs.context-file }}" --fail-on "${{ inputs.fail-on }}" --format "${{ inputs.format }}")
-        if [ -n "${{ inputs.output }}" ]; then ARGS+=(--output "${{ inputs.output }}"); fi
-        if [ "${{ inputs.strict }}" = "true" ]; then ARGS+=(--strict); fi
-        obligo "${ARGS[@]}"
+        args=(scan codebase "$SCAN_PATH" --context "$CONTEXT_FILE" --fail-on "$FAIL_ON" --format "$FORMAT")
+        if [ -n "$OUTPUT" ]; then args+=(--output "$OUTPUT"); fi
+        if [ "$STRICT" = "true" ]; then args+=(--strict); fi
+        obligo "${args[@]}"
