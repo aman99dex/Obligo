@@ -57,5 +57,5 @@ jobs:
       - name: Scan a real image from inside the container
         run: |
           docker run --rm --entrypoint sh obligo -c \
-            "obligo init /tmp/c.yaml && obligo scan docker redis:7.4.1-alpine -c /tmp/c.yaml -f json" > out.json
-          grep -q '"redis"' out.json
+            "obligo init /tmp/c.yaml && obligo scan docker redis:7.4.1-alpine -c /tmp/c.yaml -f cyclonedx" > out.json
+          grep -q "LicenseRef-RSALv2 OR SSPL-1.0" out.json
