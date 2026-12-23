@@ -1,0 +1,19 @@
+{
+ "version": 1,
+ "dependencies": {
+  "net8.0": {
+   "EPPlus": {
+    "type": "Direct",
+    "resolved": "4.5.3.3"
+   },
+   "FluentAssertions": {
+    "type": "Direct",
+    "resolved": "8.0.0"
+   },
+   "MediatR": {
+    "type": "Direct",
+    "resolved": "13.0.0"
+   }
+  }
+ }
+}

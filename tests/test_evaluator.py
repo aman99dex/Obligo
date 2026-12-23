@@ -538,7 +538,9 @@ def test_apache_with_commons_clause_fires_commercial_critical(rules):
     # "Apache-2.0 AND Commons-Clause" and the Commons-Clause rule fires —
     # previously the WITH handler dropped the rider and this scanned as
     # plain safe Apache-2.0.
-    ctx = make_context(deployment_model="saas", customers_pay=True)
+    ctx = make_context(
+        deployment_model="saas", customers_pay=True, you_offer_as_managed_service=True
+    )
     package = Package(
         name="restricted-lib",
         version="1.0.0",
@@ -549,6 +551,9 @@ def test_apache_with_commons_clause_fires_commercial_critical(rules):
     )
     findings = evaluate(make_sbom(package), ctx, rules)
     assert any(f.rule_id == "Commons-Clause" and f.severity == "critical" for f in findings)
+    # Selling a larger product that merely uses it is a judgement call.
+    ctx = make_context(deployment_model="saas", customers_pay=True)
+    assert [f.severity for f in evaluate(make_sbom(package), ctx, rules)] == ["warning"]
 
 
 def test_findings_sorted_critical_first(rules):

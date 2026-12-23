@@ -1,0 +1,20 @@
+{
+ "require": {
+  "aws/aws-sdk-php": "3.382.0",
+  "ezyang/htmlpurifier": "v4.19.0",
+  "laravel/prompts": "v0.3.29",
+  "sebastian/code-unit": "3.0.3",
+  "sebastian/global-state": "7.0.2",
+  "sebastian/version": "5.0.2",
+  "symfony/polyfill-php85": "v1.44.0",
+  "symfony/polyfill-time": "v1.42.0",
+  "symfony/translation": "v7.4.26",
+  "symfony/var-dumper": "v7.4.26",
+  "tiben/crontab-manager": "v1.4.0",
+  "zbateson/mb-wrapper": "3.0.1",
+  "tecnickcom/tcpdf": "6.7.4",
+  "phpmailer/phpmailer": "v6.9.1",
+  "mpdf/mpdf": "v8.2.3",
+  "nette/utils": "v4.0.4"
+ }
+}

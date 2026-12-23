@@ -1,0 +1,311 @@
+{
+ "packages": [
+  {
+   "name": "aws/aws-sdk-php",
+   "version": "3.382.0",
+   "source": {
+    "url": "https://github.com/aws/aws-sdk-php.git",
+    "type": "git",
+    "reference": "5b4c1958d7ff9e3284b755d257a1aa1926745f6a"
+   },
+   "dist": {
+    "url": "https://api.github.com/repos/aws/aws-sdk-php/zipball/5b4c1958d7ff9e3284b755d257a1aa1926745f6a",
+    "type": "zip",
+    "shasum": "",
+    "reference": "5b4c1958d7ff9e3284b755d257a1aa1926745f6a"
+   },
+   "type": "library",
+   "license": [
+    "Apache-2.0"
+   ]
+  },
+  {
+   "name": "ezyang/htmlpurifier",
+   "version": "v4.19.0",
+   "source": {
+    "url": "https://github.com/ezyang/htmlpurifier.git",
+    "type": "git",
+    "reference": "b287d2a16aceffbf6e0295559b39662612b77fcf"
+   },
+   "dist": {
+    "url": "https://api.github.com/repos/ezyang/htmlpurifier/zipball/b287d2a16aceffbf6e0295559b39662612b77fcf",
+    "type": "zip",
+    "shasum": "",
+    "reference": "b287d2a16aceffbf6e0295559b39662612b77fcf"
+   },
+   "type": "library",
+   "license": [
+    "LGPL-2.1-or-later"
+   ]
+  },
+  {
+   "name": "laravel/prompts",
+   "version": "v0.3.29",
+   "source": {
+    "url": "https://github.com/laravel/prompts.git",
+    "type": "git",
+    "reference": "2620e1a43526a13e9e22a55fc5d3a681718e9ff2"
+   },
+   "dist": {
+    "url": "https://api.github.com/repos/laravel/prompts/zipball/2620e1a43526a13e9e22a55fc5d3a681718e9ff2",
+    "type": "zip",
+    "shasum": "",
+    "reference": "2620e1a43526a13e9e22a55fc5d3a681718e9ff2"
+   },
+   "type": "library",
+   "license": [
+    "MIT"
+   ]
+  },
+  {
+   "name": "sebastian/code-unit",
+   "version": "3.0.3",
+   "source": {
+    "url": "https://github.com/sebastianbergmann/code-unit.git",
+    "type": "git",
+    "reference": "54391c61e4af8078e5b276ab082b6d3c54c9ad64"
+   },
+   "dist": {
+    "url": "https://api.github.com/repos/sebastianbergmann/code-unit/zipball/54391c61e4af8078e5b276ab082b6d3c54c9ad64",
+    "type": "zip",
+    "shasum": "",
+    "reference": "54391c61e4af8078e5b276ab082b6d3c54c9ad64"
+   },
+   "type": "library",
+   "license": [
+    "BSD-3-Clause"
+   ]
+  },
+  {
+   "name": "sebastian/global-state",
+   "version": "7.0.2",
+   "source": {
+    "url": "https://github.com/sebastianbergmann/global-state.git",
+    "type": "git",
+    "reference": "3be331570a721f9a4b5917f4209773de17f747d7"
+   },
+   "dist": {
+    "url": "https://api.github.com/repos/sebastianbergmann/global-state/zipball/3be331570a721f9a4b5917f4209773de17f747d7",
+    "type": "zip",
+    "shasum": "",
+    "reference": "3be331570a721f9a4b5917f4209773de17f747d7"
+   },
+   "type": "library",
+   "license": [
+    "BSD-3-Clause"
+   ]
+  },
+  {
+   "name": "sebastian/version",
+   "version": "5.0.2",
+   "source": {
+    "url": "https://github.com/sebastianbergmann/version.git",
+    "type": "git",
+    "reference": "c687e3387b99f5b03b6caa64c74b63e2936ff874"
+   },
+   "dist": {
+    "url": "https://api.github.com/repos/sebastianbergmann/version/zipball/c687e3387b99f5b03b6caa64c74b63e2936ff874",
+    "type": "zip",
+    "shasum": "",
+    "reference": "c687e3387b99f5b03b6caa64c74b63e2936ff874"
+   },
+   "type": "library",
+   "license": [
+    "BSD-3-Clause"
+   ]
+  },
+  {
+   "name": "symfony/polyfill-php85",
+   "version": "v1.44.0",
+   "source": {
+    "url": "https://github.com/symfony/polyfill-php85.git",
+    "type": "git",
+    "reference": "94c794cb5ba51784bc259f11e9f128593297d8dc"
+   },
+   "dist": {
+    "url": "https://api.github.com/repos/symfony/polyfill-php85/zipball/94c794cb5ba51784bc259f11e9f128593297d8dc",
+    "type": "zip",
+    "shasum": "",
+    "reference": "94c794cb5ba51784bc259f11e9f128593297d8dc"
+   },
+   "type": "library",
+   "license": [
+    "MIT"
+   ]
+  },
+  {
+   "name": "symfony/polyfill-time",
+   "version": "v1.42.0",
+   "source": {
+    "url": "https://github.com/symfony/polyfill-time.git",
+    "type": "git",
+    "reference": "ac9f1ed802dd58f37e720388130c088434aa09fc"
+   },
+   "dist": {
+    "url": "https://api.github.com/repos/symfony/polyfill-time/zipball/ac9f1ed802dd58f37e720388130c088434aa09fc",
+    "type": "zip",
+    "shasum": "",
+    "reference": "ac9f1ed802dd58f37e720388130c088434aa09fc"
+   },
+   "type": "library",
+   "license": [
+    "MIT"
+   ]
+  },
+  {
+   "name": "symfony/translation",
+   "version": "v7.4.26",
+   "source": {
+    "url": "https://github.com/symfony/translation.git",
+    "type": "git",
+    "reference": "7821033efdd891d3ce73be37185daf3207644ece"
+   },
+   "dist": {
+    "url": "https://api.github.com/repos/symfony/translation/zipball/7821033efdd891d3ce73be37185daf3207644ece",
+    "type": "zip",
+    "shasum": "",
+    "reference": "7821033efdd891d3ce73be37185daf3207644ece"
+   },
+   "type": "library",
+   "license": [
+    "MIT"
+   ]
+  },
+  {
+   "name": "symfony/var-dumper",
+   "version": "v7.4.26",
+   "source": {
+    "url": "https://github.com/symfony/var-dumper.git",
+    "type": "git",
+    "reference": "00202824a5ab9d2db841a6ead8b869f7692180b5"
+   },
+   "dist": {
+    "url": "https://api.github.com/repos/symfony/var-dumper/zipball/00202824a5ab9d2db841a6ead8b869f7692180b5",
+    "type": "zip",
+    "shasum": "",
+    "reference": "00202824a5ab9d2db841a6ead8b869f7692180b5"
+   },
+   "type": "library",
+   "license": [
+    "MIT"
+   ]
+  },
+  {
+   "name": "tiben/crontab-manager",
+   "version": "v1.4.0",
+   "source": {
+    "url": "https://github.com/TiBeN/CrontabManager.git",
+    "type": "git",
+    "reference": "79ade7bfc895c4594905a2554d7a82f6567aabf3"
+   },
+   "dist": {
+    "url": "https://api.github.com/repos/TiBeN/CrontabManager/zipball/79ade7bfc895c4594905a2554d7a82f6567aabf3",
+    "type": "zip",
+    "shasum": "",
+    "reference": "79ade7bfc895c4594905a2554d7a82f6567aabf3"
+   },
+   "type": "library",
+   "license": [
+    "Apache-2.0"
+   ]
+  },
+  {
+   "name": "zbateson/mb-wrapper",
+   "version": "3.0.1",
+   "source": {
+    "url": "https://github.com/zbateson/mb-wrapper.git",
+    "type": "git",
+    "reference": "36dd227ed698d9f5fe995ea75dbcc594a2d880bb"
+   },
+   "dist": {
+    "url": "https://api.github.com/repos/zbateson/mb-wrapper/zipball/36dd227ed698d9f5fe995ea75dbcc594a2d880bb",
+    "type": "zip",
+    "shasum": "",
+    "reference": "36dd227ed698d9f5fe995ea75dbcc594a2d880bb"
+   },
+   "type": "library",
+   "license": [
+    "BSD-2-Clause"
+   ]
+  },
+  {
+   "name": "tecnickcom/tcpdf",
+   "version": "6.7.4",
+   "source": {
+    "url": "https://github.com/tecnickcom/TCPDF.git",
+    "type": "git",
+    "reference": "d4adef47ca21c90e6483d59dcb9e5b1023696937"
+   },
+   "dist": {
+    "url": "https://api.github.com/repos/tecnickcom/TCPDF/zipball/d4adef47ca21c90e6483d59dcb9e5b1023696937",
+    "type": "zip",
+    "shasum": "",
+    "reference": "d4adef47ca21c90e6483d59dcb9e5b1023696937"
+   },
+   "type": "library",
+   "license": [
+    "LGPL-3.0-or-later"
+   ]
+  },
+  {
+   "name": "phpmailer/phpmailer",
+   "version": "v6.9.1",
+   "source": {
+    "url": "https://github.com/PHPMailer/PHPMailer.git",
+    "type": "git",
+    "reference": "039de174cd9c17a8389754d3b877a2ed22743e18"
+   },
+   "dist": {
+    "url": "https://api.github.com/repos/PHPMailer/PHPMailer/zipball/039de174cd9c17a8389754d3b877a2ed22743e18",
+    "type": "zip",
+    "shasum": "",
+    "reference": "039de174cd9c17a8389754d3b877a2ed22743e18"
+   },
+   "type": "library",
+   "license": [
+    "LGPL-2.1-only"
+   ]
+  },
+  {
+   "name": "mpdf/mpdf",
+   "version": "v8.2.3",
+   "source": {
+    "url": "https://github.com/mpdf/mpdf.git",
+    "type": "git",
+    "reference": "6f723a96becf989a831e38caf758d28364a69939"
+   },
+   "dist": {
+    "url": "https://api.github.com/repos/mpdf/mpdf/zipball/6f723a96becf989a831e38caf758d28364a69939",
+    "type": "zip",
+    "shasum": "",
+    "reference": "6f723a96becf989a831e38caf758d28364a69939"
+   },
+   "type": "library",
+   "license": [
+    "GPL-2.0-only"
+   ]
+  },
+  {
+   "name": "nette/utils",
+   "version": "v4.0.4",
+   "source": {
+    "url": "https://github.com/nette/utils.git",
+    "type": "git",
+    "reference": "d3ad0aa3b9f934602cb3e3902ebccf10be34d218"
+   },
+   "dist": {
+    "url": "https://api.github.com/repos/nette/utils/zipball/d3ad0aa3b9f934602cb3e3902ebccf10be34d218",
+    "type": "zip",
+    "shasum": "",
+    "reference": "d3ad0aa3b9f934602cb3e3902ebccf10be34d218"
+   },
+   "type": "library",
+   "license": [
+    "BSD-3-Clause",
+    "GPL-2.0-only",
+    "GPL-3.0-only"
+   ]
+  }
+ ],
+ "packages-dev": []
+}

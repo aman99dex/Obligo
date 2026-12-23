@@ -168,11 +168,24 @@
   violations:
     - condition:
         customers_pay: true
+        you_offer_as_managed_service: true
       severity: critical
       message: >
+        Commons Clause prohibits selling a product or service whose value
+        derives entirely or substantially from this software. You sell it as
+        a managed service.
+      remediation: >
+        Purchase a commercial license from the vendor or stop offering it as
+        a service.
+    - condition:
+        customers_pay: true
+        you_offer_as_managed_service: false
+      severity: warning
+      message: >
         Commons Clause prohibits selling a product whose value derives
-        substantially from this software. Your customers pay for a product
-        built on it.
+        entirely or substantially from this software. Using it as one part of
+        a larger product is allowed. Which of the two applies to your paid
+        product is a judgement Obligo cannot make.
       remediation: >
         Purchase a commercial license from the vendor, or restructure your
         offering so the paid value is not derived from this software.

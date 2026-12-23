@@ -1,0 +1,44 @@
+GEM
+  remote: https://rubygems.org/
+  specs:
+    blurhash (0.1.8)
+    crass (1.0.10)
+    fog-core (2.7.0)
+    fog-openstack (1.1.5)
+    googleapis-common-protos-types (1.25.0)
+    lograge (0.16.0)
+    mini_portile2 (2.8.9)
+    opentelemetry-exporter-otlp-common (0.4.1)
+    rails-dom-testing (2.3.0)
+    rspec-mocks (3.13.9)
+    rubocop-i18n (3.3.0)
+    wisper (2.0.1)
+    sidekiq (7.2.2)
+    json (2.7.1)
+    rdoc (6.6.2)
+    nokogiri (1.16.2)
+    mini_racer (0.8.0)
+    redcarpet (3.6.0)
+
+PLATFORMS
+  ruby
+
+DEPENDENCIES
+  blurhash
+  crass
+  fog-core
+  fog-openstack
+  googleapis-common-protos-types
+  lograge
+  mini_portile2
+  opentelemetry-exporter-otlp-common
+  rails-dom-testing
+  rspec-mocks
+  rubocop-i18n
+  wisper
+  sidekiq
+  json
+  rdoc
+  nokogiri
+  mini_racer
+  redcarpet
