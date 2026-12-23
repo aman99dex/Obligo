@@ -128,7 +128,14 @@ def scan_vendored_licenses(project_path: Path) -> list[Package]:
         timeout = int(os.environ.get("OBLIGO_SCANCODE_TIMEOUT", "1800"))
         try:
             result = subprocess.run(
-                ["scancode", "--license", "--json-pp", str(out_path), *ignore_args, str(project_path)],
+                [
+                    "scancode",
+                    "--license",
+                    "--json-pp",
+                    str(out_path),
+                    *ignore_args,
+                    str(project_path),
+                ],
                 capture_output=True,
                 encoding="utf-8",
                 errors="replace",
@@ -315,7 +322,9 @@ def _read_static(
             read = name
             packages += parser(directory / name)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as exc:
-        logger.warning("Could not parse %s (%s) - its packages were NOT scanned", directory / str(read), exc)
+        logger.warning(
+            "Could not parse %s (%s) - its packages were NOT scanned", directory / str(read), exc
+        )
         return None
     except LookupFailed as exc:
         logger.warning("%s: %s - its packages were NOT scanned", directory / str(read), exc)
@@ -467,7 +476,9 @@ def _compose_images(project_path: Path) -> list[str]:
         except OSError as exc:
             logger.warning("Could not read %s (%s) — skipping compose-image extraction", path, exc)
         except (yaml.YAMLError, UnicodeDecodeError, AttributeError) as exc:
-            logger.warning("%s is not valid YAML (%s) — skipping compose-image extraction", path, exc)
+            logger.warning(
+                "%s is not valid YAML (%s) — skipping compose-image extraction", path, exc
+            )
     return images
 
 

@@ -19,7 +19,14 @@ def make_sbom(*packages: Package) -> SBOM:
 
 
 def pkg(name, license_id, version="1.0.0", ecosystem="npm") -> Package:
-    return Package(name=name, version=version, raw_license=license_id, license_id=license_id, ecosystem=ecosystem, source="test")
+    return Package(
+        name=name,
+        version=version,
+        raw_license=license_id,
+        license_id=license_id,
+        ecosystem=ecosystem,
+        source="test",
+    )
 
 
 def test_sul_distributed_and_paid_is_critical(rules):
@@ -93,7 +100,12 @@ def test_no_declared_license_end_to_end_produces_no_license_found(rules):
     # rule via normalize(), not just when the id is hand-set in a test.
     ctx = make_context(deployment_model="saas", customers_pay=True)
     pkg_no_license = Package(
-        name="mystery-pkg", version="1.0.0", raw_license=None, license_id="", ecosystem="npm", source="test"
+        name="mystery-pkg",
+        version="1.0.0",
+        raw_license=None,
+        license_id="",
+        ecosystem="npm",
+        source="test",
     )
     sbom = make_sbom(pkg_no_license)
     findings = evaluate(sbom, ctx, rules)
@@ -126,7 +138,9 @@ def test_dedup_groups_identical_violations_across_packages(rules):
         pkg("n8n-core", "SUL-1.0"),
     )
     findings = evaluate(sbom, ctx, rules)
-    critical = [f for f in findings if f.severity == "critical" and "Commercial Distribution" in f.message]
+    critical = [
+        f for f in findings if f.severity == "critical" and "Commercial Distribution" in f.message
+    ]
     assert len(critical) == 1
     assert set(critical[0].affected_packages) == {"n8n", "n8n-nodes-base", "n8n-core"}
 
@@ -145,7 +159,9 @@ def test_tier_eligibility_startup_tier_included_when_company_qualifies(rules):
     ctx = make_context(deployment_model="distributed", customers_pay=True)
     sbom = make_sbom(pkg("n8n", "SUL-1.0"))
     findings = evaluate(sbom, ctx, rules)
-    critical = [f for f in findings if f.rule_id == "SUL-1.0" and "Commercial Distribution" in f.message][0]
+    critical = [
+        f for f in findings if f.rule_id == "SUL-1.0" and "Commercial Distribution" in f.message
+    ][0]
     assert "Startup" in critical.eligible_tiers
 
 
@@ -159,7 +175,9 @@ def test_tier_eligibility_excludes_startup_when_over_employee_threshold(rules):
     )
     sbom = make_sbom(pkg("n8n", "SUL-1.0"))
     findings = evaluate(sbom, ctx, rules)
-    critical = [f for f in findings if f.rule_id == "SUL-1.0" and "Commercial Distribution" in f.message][0]
+    critical = [
+        f for f in findings if f.rule_id == "SUL-1.0" and "Commercial Distribution" in f.message
+    ][0]
     assert "Startup" not in critical.eligible_tiers
     assert "Business" in critical.eligible_tiers
 
@@ -178,7 +196,9 @@ def test_sspl_fires_for_a_managed_service_not_for_an_app_using_the_database(rule
     # MongoDB's FAQ: "There is no copyleft condition for other SaaS
     # applications that use MongoDB as a database." 0.5.1 called every
     # proprietary SaaS backed by MongoDB critical.
-    app = dict(deployment_model="saas", users_interact_over_network=True, source_is_proprietary=True)
+    app = dict(
+        deployment_model="saas", users_interact_over_network=True, source_is_proprietary=True
+    )
     sbom = make_sbom(pkg("mongodb-org-server", "unknown", ecosystem="os"))
     assert all(f.rule_id != "SSPL-1.0" for f in evaluate(sbom, make_context(**app), rules))
 
@@ -189,7 +209,9 @@ def test_sspl_fires_for_a_managed_service_not_for_an_app_using_the_database(rule
 def test_agpl_program_is_critical_only_when_modified_library_always(rules):
     # Section 13 starts "if you modify the Program". Running Grafana next to a
     # SaaS product is not that; importing an AGPL library into it is.
-    saas = dict(deployment_model="saas", users_interact_over_network=True, source_is_proprietary=True)
+    saas = dict(
+        deployment_model="saas", users_interact_over_network=True, source_is_proprietary=True
+    )
     server = make_sbom(pkg("some-agpl-server", "AGPL-3.0", ecosystem="os"))
     library = make_sbom(pkg("some-agpl-lib", "AGPL-3.0", ecosystem="npm"))
     assert all(f.severity != "critical" for f in evaluate(server, make_context(**saas), rules))
@@ -323,9 +345,7 @@ def test_os_package_not_flagged_gpl_without_override(rules):
     # The core bug fix: a base-OS GPL package (e.g. busybox inside a Docker
     # image) must NOT be flagged just because you_distribute_modified_version
     # is globally true for the software you actually forked.
-    ctx = make_context(
-        source_is_proprietary=True, you_distribute_modified_version=True
-    )
+    ctx = make_context(source_is_proprietary=True, you_distribute_modified_version=True)
     sbom = make_sbom(pkg("busybox", "GPL-2.0", ecosystem="os"))
     findings = evaluate(sbom, ctx, rules)
     assert all(f.rule_id != "GPL-2.0" for f in findings)

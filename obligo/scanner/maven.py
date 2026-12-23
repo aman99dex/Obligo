@@ -137,7 +137,9 @@ def parse_pom(data: bytes) -> Pom:
         parent_path=parent_path,
         properties={p.tag: (p.text or "").strip() for p in root.findall("properties/*")},
         # An empty scope here means "says nothing", so it cannot override.
-        managed=[_dependency(d, "") for d in root.findall("dependencyManagement/dependencies/dependency")],
+        managed=[
+            _dependency(d, "") for d in root.findall("dependencyManagement/dependencies/dependency")
+        ],
         dependencies=[_dependency(d, "") for d in root.findall("dependencies/dependency")],
         licenses=licenses,
     )

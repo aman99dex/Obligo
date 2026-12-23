@@ -5,7 +5,9 @@ from obligo.core.context import Company, Context
 
 
 def test_minimal_context_validates_with_defaults():
-    ctx = Context(deployment_model="internal", company=Company(employee_count=5, total_funding_usd=0))
+    ctx = Context(
+        deployment_model="internal", company=Company(employee_count=5, total_funding_usd=0)
+    )
     assert ctx.customers_pay is False
     assert ctx.you_are_the_operator is True
     assert ctx.source_is_proprietary is True

@@ -69,7 +69,9 @@ def render_terminal(
                     message += f"\n[dim]Eligible tiers: {', '.join(finding.eligible_tiers)}[/dim]"
                 if finding.remediation:
                     message += f"\n[dim]Remediation: {escape(finding.remediation.strip())}[/dim]"
-                table.add_row(f"[{style}]{label}[/{style}]", escape(finding.license_id), packages, message)
+                table.add_row(
+                    f"[{style}]{label}[/{style}]", escape(finding.license_id), packages, message
+                )
 
             console.print(table)
         else:

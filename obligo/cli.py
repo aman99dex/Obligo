@@ -283,10 +283,14 @@ def scan_codebase_cmd(
     path: Path = typer.Argument(...),
     context: Path = typer.Option(Path("context.yaml"), "--context", "-c"),
     output: Path | None = typer.Option(None, "--output", "-o"),
-    fmt: str = typer.Option("terminal", "--format", "-f", help="terminal|html|json|cyclonedx|sarif"),
+    fmt: str = typer.Option(
+        "terminal", "--format", "-f", help="terminal|html|json|cyclonedx|sarif"
+    ),
     quiet: bool = typer.Option(False, "--quiet", "-q"),
     deep: bool = typer.Option(
-        False, "--deep", help="Also run ScanCode text-detection on vendored/undeclared files (slower)"
+        False,
+        "--deep",
+        help="Also run ScanCode text-detection on vendored/undeclared files (slower)",
     ),
     strict: bool = typer.Option(
         False, "--strict", help="Exit 2 if any scanner was skipped or degraded (CI gate)"
@@ -301,10 +305,14 @@ def scan_codebase_cmd(
         [], "--exclude", help="Directory to leave out, relative to PATH; globs allowed, repeatable"
     ),
     policy_file: Path | None = typer.Option(
-        None, "--policy", help=f"Policy file (waivers, fail_on, rules_dir); defaults to {DEFAULT_POLICY_FILENAME} when present"
+        None,
+        "--policy",
+        help=f"Policy file (waivers, fail_on, rules_dir); defaults to {DEFAULT_POLICY_FILENAME} when present",
     ),
     fail_on: str | None = typer.Option(
-        None, "--fail-on", help="critical|warning|unknown|info|never — overrides the policy file's fail_on"
+        None,
+        "--fail-on",
+        help="critical|warning|unknown|info|never — overrides the policy file's fail_on",
     ),
 ):
     """Scan a directory: npm, pip, Go, Cargo, Bundler, Composer, NuGet, Maven, Gradle.
@@ -333,19 +341,27 @@ def scan_docker_cmd(
     image: str = typer.Argument(...),
     context: Path = typer.Option(Path("context.yaml"), "--context", "-c"),
     output: Path | None = typer.Option(None, "--output", "-o"),
-    fmt: str = typer.Option("terminal", "--format", "-f", help="terminal|html|json|cyclonedx|sarif"),
+    fmt: str = typer.Option(
+        "terminal", "--format", "-f", help="terminal|html|json|cyclonedx|sarif"
+    ),
     quiet: bool = typer.Option(False, "--quiet", "-q"),
     offline: bool = typer.Option(
-        False, "--offline", help="Only scan images already pulled locally; never contact any registry"
+        False,
+        "--offline",
+        help="Only scan images already pulled locally; never contact any registry",
     ),
     strict: bool = typer.Option(
         False, "--strict", help="Exit 2 if any part of the scan was skipped or degraded (CI gate)"
     ),
     policy_file: Path | None = typer.Option(
-        None, "--policy", help=f"Policy file (waivers, fail_on, rules_dir); defaults to {DEFAULT_POLICY_FILENAME} when present"
+        None,
+        "--policy",
+        help=f"Policy file (waivers, fail_on, rules_dir); defaults to {DEFAULT_POLICY_FILENAME} when present",
     ),
     fail_on: str | None = typer.Option(
-        None, "--fail-on", help="critical|warning|unknown|info|never — overrides the policy file's fail_on"
+        None,
+        "--fail-on",
+        help="critical|warning|unknown|info|never — overrides the policy file's fail_on",
     ),
 ):
     """Scan a Docker image via syft."""
@@ -368,7 +384,9 @@ def scan_sbom_cmd(
     path: Path = typer.Argument(..., help="CycloneDX JSON or SPDX 2.x JSON file"),
     context: Path = typer.Option(Path("context.yaml"), "--context", "-c"),
     output: Path | None = typer.Option(None, "--output", "-o"),
-    fmt: str = typer.Option("terminal", "--format", "-f", help="terminal|html|json|cyclonedx|sarif"),
+    fmt: str = typer.Option(
+        "terminal", "--format", "-f", help="terminal|html|json|cyclonedx|sarif"
+    ),
     quiet: bool = typer.Option(False, "--quiet", "-q"),
     offline: bool = typer.Option(
         False, "--offline", help="Do not ask package registries for licences the SBOM lacks"
@@ -377,17 +395,27 @@ def scan_sbom_cmd(
         False, "--strict", help="Exit 2 if any part of the scan was skipped or degraded (CI gate)"
     ),
     policy_file: Path | None = typer.Option(
-        None, "--policy", help=f"Policy file (waivers, fail_on, rules_dir); defaults to {DEFAULT_POLICY_FILENAME} when present"
+        None,
+        "--policy",
+        help=f"Policy file (waivers, fail_on, rules_dir); defaults to {DEFAULT_POLICY_FILENAME} when present",
     ),
     fail_on: str | None = typer.Option(
-        None, "--fail-on", help="critical|warning|unknown|info|never — overrides the policy file's fail_on"
+        None,
+        "--fail-on",
+        help="critical|warning|unknown|info|never — overrides the policy file's fail_on",
     ),
 ):
     """Evaluate an SBOM another tool produced (syft, Trivy, a build plugin)."""
     ctx = _load_context_or_exit(context)
     _run_scan_command(
         lambda: scan_sbom_file(path, online=not offline),
-        ctx, fmt, output, quiet, strict=strict, policy_path=policy_file, fail_on=fail_on,
+        ctx,
+        fmt,
+        output,
+        quiet,
+        strict=strict,
+        policy_path=policy_file,
+        fail_on=fail_on,
     )
 
 
@@ -426,7 +454,9 @@ def scan_ssh_cmd(
     ),
     context: Path = typer.Option(Path("context.yaml"), "--context", "-c"),
     output: Path | None = typer.Option(None, "--output", "-o"),
-    fmt: str = typer.Option("terminal", "--format", "-f", help="terminal|html|json|cyclonedx|sarif"),
+    fmt: str = typer.Option(
+        "terminal", "--format", "-f", help="terminal|html|json|cyclonedx|sarif"
+    ),
     quiet: bool = typer.Option(False, "--quiet", "-q"),
     strict: bool = typer.Option(
         False, "--strict", help="Exit 2 if any image or subsystem couldn't be scanned (CI gate)"
@@ -438,10 +468,14 @@ def scan_ssh_cmd(
         "prefer adding the host to known_hosts)",
     ),
     policy_file: Path | None = typer.Option(
-        None, "--policy", help=f"Policy file (waivers, fail_on, rules_dir); defaults to {DEFAULT_POLICY_FILENAME} when present"
+        None,
+        "--policy",
+        help=f"Policy file (waivers, fail_on, rules_dir); defaults to {DEFAULT_POLICY_FILENAME} when present",
     ),
     fail_on: str | None = typer.Option(
-        None, "--fail-on", help="critical|warning|unknown|info|never — overrides the policy file's fail_on"
+        None,
+        "--fail-on",
+        help="critical|warning|unknown|info|never — overrides the policy file's fail_on",
     ),
 ):
     """Scan a remote server over SSH, optionally via a bastion host.
@@ -488,16 +522,22 @@ def scan_k8s_cmd(
     kubeconfig: str | None = typer.Option(None, "--kubeconfig"),
     context: Path = typer.Option(Path("context.yaml"), "--context", "-c"),
     output: Path | None = typer.Option(None, "--output", "-o"),
-    fmt: str = typer.Option("terminal", "--format", "-f", help="terminal|html|json|cyclonedx|sarif"),
+    fmt: str = typer.Option(
+        "terminal", "--format", "-f", help="terminal|html|json|cyclonedx|sarif"
+    ),
     quiet: bool = typer.Option(False, "--quiet", "-q"),
     strict: bool = typer.Option(
         False, "--strict", help="Exit 2 if any image couldn't be scanned (CI gate)"
     ),
     policy_file: Path | None = typer.Option(
-        None, "--policy", help=f"Policy file (waivers, fail_on, rules_dir); defaults to {DEFAULT_POLICY_FILENAME} when present"
+        None,
+        "--policy",
+        help=f"Policy file (waivers, fail_on, rules_dir); defaults to {DEFAULT_POLICY_FILENAME} when present",
     ),
     fail_on: str | None = typer.Option(
-        None, "--fail-on", help="critical|warning|unknown|info|never — overrides the policy file's fail_on"
+        None,
+        "--fail-on",
+        help="critical|warning|unknown|info|never — overrides the policy file's fail_on",
     ),
 ):
     """Scan container images running in a Kubernetes namespace (or all namespaces).
@@ -507,7 +547,13 @@ def scan_k8s_cmd(
     ctx = _load_context_or_exit(context)
     _run_scan_command(
         lambda: scan_k8s(namespace=namespace, kubeconfig=kubeconfig),
-        ctx, fmt, output, quiet, strict=strict, policy_path=policy_file, fail_on=fail_on,
+        ctx,
+        fmt,
+        output,
+        quiet,
+        strict=strict,
+        policy_path=policy_file,
+        fail_on=fail_on,
     )
 
 
@@ -553,7 +599,9 @@ def db_show(license_id: str = typer.Argument(...)):
 
     for violation in rule.violations:
         color = SEVERITY_STYLE[violation.severity]
-        console.print(f"\n[{color}]{violation.severity.upper()}[/{color}] — condition: {violation.condition or 'always'}")
+        console.print(
+            f"\n[{color}]{violation.severity.upper()}[/{color}] — condition: {violation.condition or 'always'}"
+        )
         console.print(violation.message.strip())
         if violation.remediation:
             console.print(f"[dim]Remediation: {violation.remediation.strip()}[/dim]")

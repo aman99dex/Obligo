@@ -75,7 +75,9 @@ def _package_strategy():
 @given(packages=st.lists(_package_strategy(), min_size=0, max_size=20))
 @example(
     packages=[
-        Package(name="p", version=None, raw_license=None, license_id="", ecosystem="npm", source="fuzz")
+        Package(
+            name="p", version=None, raw_license=None, license_id="", ecosystem="npm", source="fuzz"
+        )
     ]
 )
 def test_evaluate_never_raises_on_arbitrary_packages(packages):
@@ -85,7 +87,11 @@ def test_evaluate_never_raises_on_arbitrary_packages(packages):
         scanned_at=datetime.now(timezone.utc),
         scanner="fuzz",
     )
-    ctx = Context(deployment_model="distributed", customers_pay=True, company=Company(employee_count=10, total_funding_usd=100))
+    ctx = Context(
+        deployment_model="distributed",
+        customers_pay=True,
+        company=Company(employee_count=10, total_funding_usd=100),
+    )
     findings = evaluate(sbom, ctx, _RULES)
     assert isinstance(findings, list)
     for f in findings:
@@ -110,7 +116,9 @@ def test_context_validates_or_rejects_cleanly_never_crashes(
         company=Company(employee_count=employee_count, total_funding_usd=total_funding_usd),
     )
     findings = evaluate(
-        SBOM(packages=[], scan_target="fuzz", scanned_at=datetime.now(timezone.utc), scanner="fuzz"),
+        SBOM(
+            packages=[], scan_target="fuzz", scanned_at=datetime.now(timezone.utc), scanner="fuzz"
+        ),
         ctx,
         _RULES,
     )
@@ -121,7 +129,9 @@ _CONDITION_VALUE = st.one_of(
     st.booleans(),
     st.text(max_size=20),
     st.lists(st.text(max_size=20), max_size=3),
-    st.dictionaries(st.sampled_from(["lte", "lt", "gte", "gt", "eq", "ne"]), st.integers(), max_size=1),
+    st.dictionaries(
+        st.sampled_from(["lte", "lt", "gte", "gt", "eq", "ne"]), st.integers(), max_size=1
+    ),
 )
 
 
@@ -144,7 +154,9 @@ _CONDITION_VALUE = st.one_of(
     )
 )
 def test_context_matches_never_raises_unexpected_exception(condition):
-    ctx = Context(deployment_model="internal", company=Company(employee_count=5, total_funding_usd=0))
+    ctx = Context(
+        deployment_model="internal", company=Company(employee_count=5, total_funding_usd=0)
+    )
     try:
         result = context_matches(ctx, condition)
         assert isinstance(result, bool)

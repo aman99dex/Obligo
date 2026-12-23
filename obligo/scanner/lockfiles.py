@@ -131,7 +131,7 @@ def _parse_package_lock(path: Path) -> list[LockedPackage]:
 
 
 def _split_npm_spec(spec: str) -> tuple[str, str]:
-    """"@scope/pkg@npm:^1.0" -> ("@scope/pkg", "npm:^1.0")."""
+    """ "@scope/pkg@npm:^1.0" -> ("@scope/pkg", "npm:^1.0")."""
     at = spec.find("@", 1)
     return (spec[:at], spec[at + 1 :]) if at > 0 else (spec, "")
 
@@ -288,7 +288,9 @@ def _parse_poetry_lock(path: Path) -> list[LockedPackage]:
             LockedPackage(
                 entry["name"],
                 entry.get("version"),
-                dev=entry.get("category") == "dev" or bool(groups) and not groups & {"main", "default"},
+                dev=entry.get("category") == "dev"
+                or bool(groups)
+                and not groups & {"main", "default"},
                 public=not source or source.get("type") == "pypi",
             )
         )
@@ -330,7 +332,9 @@ def _parse_pipfile_lock(path: Path) -> list[LockedPackage]:
     )
 
 
-_REQUIREMENT_RE = re.compile(r"^\s*([A-Za-z0-9][\w.-]*)\s*(?:\[[^\]]*\])?\s*(?:===?\s*([^\s;#,*]+)\s*(?:$|[;#\\]|--|\s))?")
+_REQUIREMENT_RE = re.compile(
+    r"^\s*([A-Za-z0-9][\w.-]*)\s*(?:\[[^\]]*\])?\s*(?:===?\s*([^\s;#,*]+)\s*(?:$|[;#\\]|--|\s))?"
+)
 _DEV_FILE_RE = re.compile(r"dev|test|lint|doc|build|ci|typing", re.I)
 
 
@@ -343,7 +347,9 @@ def _parse_requirements_txt(path: Path) -> list[LockedPackage]:
             continue
         if match := _REQUIREMENT_RE.match(line):
             packages.append(
-                LockedPackage(match.group(1), match.group(2), dev=bool(_DEV_FILE_RE.search(path.stem)))
+                LockedPackage(
+                    match.group(1), match.group(2), dev=bool(_DEV_FILE_RE.search(path.stem))
+                )
             )
     return _dedupe(packages)
 
@@ -537,7 +543,9 @@ def read_nuget_assets(project: Path) -> list[LockedPackage]:
 
 def _parse_packages_config(path: Path) -> list[LockedPackage]:
     return _dedupe(
-        LockedPackage(item.get("id", ""), item.get("version"), dev=item.get("developmentDependency") == "true")
+        LockedPackage(
+            item.get("id", ""), item.get("version"), dev=item.get("developmentDependency") == "true"
+        )
         for item in parse_xml(path.read_bytes()).iter("package")
         if item.get("id")
     )

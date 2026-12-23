@@ -51,11 +51,15 @@ def _prompt_id_and_name() -> tuple[str, str, list[str]]:
 
 
 def _build_tiers() -> list[dict]:
-    if not typer.confirm("Any company-size exemption tiers (e.g. free for startups)?", default=False):
+    if not typer.confirm(
+        "Any company-size exemption tiers (e.g. free for startups)?", default=False
+    ):
         return []
     tiers = []
     while True:
-        tier_name = typer.prompt("Tier name (blank to stop adding tiers)", default="", show_default=False)
+        tier_name = typer.prompt(
+            "Tier name (blank to stop adding tiers)", default="", show_default=False
+        )
         if not tier_name:
             break
         # Cast explicitly rather than relying on typer.prompt's type=int
@@ -90,7 +94,10 @@ def _build_violations() -> tuple[list[dict], bool]:
         if choice == "3":
             violations.append(
                 {
-                    "condition": {"source_is_proprietary": True, "you_distribute_modified_version": True},
+                    "condition": {
+                        "source_is_proprietary": True,
+                        "you_distribute_modified_version": True,
+                    },
                     "severity": "critical",
                     "message": (
                         "Distributing a modified version of this package while keeping your "
@@ -125,7 +132,10 @@ def _build_violations() -> tuple[list[dict], bool]:
         ):
             violations.append(
                 {
-                    "condition": {"users_interact_over_network": True, "source_is_proprietary": True},
+                    "condition": {
+                        "users_interact_over_network": True,
+                        "source_is_proprietary": True,
+                    },
                     "severity": "critical",
                     "message": (
                         "This license treats network use as a distribution trigger — users "
@@ -142,7 +152,10 @@ def _build_violations() -> tuple[list[dict], bool]:
     if typer.confirm("Does it restrict distributing this to paying customers?", default=False):
         violations.append(
             {
-                "condition": {"deployment_model": ["distributed", "embedded"], "customers_pay": True},
+                "condition": {
+                    "deployment_model": ["distributed", "embedded"],
+                    "customers_pay": True,
+                },
                 "severity": "critical",
                 "message": (
                     "This license restricts distributing it to customer infrastructure as "
@@ -233,7 +246,9 @@ def _write_and_verify(rule_dict: dict, rules_path: Path) -> None:
     tmp_path instead of always touching the real rules directory.
     """
     rules_path.parent.mkdir(parents=True, exist_ok=True)
-    existing_entries = yaml.safe_load(rules_path.read_text(encoding="utf-8")) if rules_path.exists() else []
+    existing_entries = (
+        yaml.safe_load(rules_path.read_text(encoding="utf-8")) if rules_path.exists() else []
+    )
     existing_entries = existing_entries or []
     existing_entries.append(rule_dict)
     rules_path.write_text(yaml.dump(existing_entries, sort_keys=False), encoding="utf-8")

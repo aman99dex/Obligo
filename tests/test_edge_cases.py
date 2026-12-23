@@ -231,7 +231,9 @@ def test_context_yaml_missing_company_block(tmp_path):
 
 def test_context_yaml_null_deployment_model(tmp_path):
     ctx_path = tmp_path / "context.yaml"
-    ctx_path.write_text("deployment_model: null\ncompany:\n  employee_count: 5\n  total_funding_usd: 0\n")
+    ctx_path.write_text(
+        "deployment_model: null\ncompany:\n  employee_count: 5\n  total_funding_usd: 0\n"
+    )
     with pytest.raises(ObligoError):
         load_context(ctx_path)
 
@@ -399,8 +401,12 @@ def test_package_with_empty_name_does_not_crash_evaluator(rules):
 
     from obligo.core.sbom import SBOM, Package
 
-    pkg = Package(name="", version=None, raw_license="MIT", license_id="MIT", ecosystem="npm", source="test")
-    sbom = SBOM(packages=[pkg], scan_target="test", scanned_at=datetime.now(timezone.utc), scanner="test")
+    pkg = Package(
+        name="", version=None, raw_license="MIT", license_id="MIT", ecosystem="npm", source="test"
+    )
+    sbom = SBOM(
+        packages=[pkg], scan_target="test", scanned_at=datetime.now(timezone.utc), scanner="test"
+    )
     ctx = make_context()
     findings = evaluate(sbom, ctx, rules)
     assert isinstance(findings, list)
@@ -422,7 +428,9 @@ def test_large_sbom_10000_packages_completes(rules):
         )
         for i in range(10_000)
     ]
-    sbom = SBOM(packages=packages, scan_target="test", scanned_at=datetime.now(timezone.utc), scanner="test")
+    sbom = SBOM(
+        packages=packages, scan_target="test", scanned_at=datetime.now(timezone.utc), scanner="test"
+    )
     ctx = make_context()
     findings = evaluate(sbom, ctx, rules)
     # 5000 MIT (safe, no finding) + 5000 unknown, deduped into ONE finding
@@ -437,10 +445,26 @@ def test_duplicate_package_names_different_versions_both_tracked(rules):
     from obligo.core.sbom import SBOM, Package
 
     packages = [
-        Package(name="n8n", version="1.0.0", raw_license="SUL-1.0", license_id="SUL-1.0", ecosystem="npm", source="test"),
-        Package(name="n8n", version="1.1.0", raw_license="SUL-1.0", license_id="SUL-1.0", ecosystem="npm", source="test"),
+        Package(
+            name="n8n",
+            version="1.0.0",
+            raw_license="SUL-1.0",
+            license_id="SUL-1.0",
+            ecosystem="npm",
+            source="test",
+        ),
+        Package(
+            name="n8n",
+            version="1.1.0",
+            raw_license="SUL-1.0",
+            license_id="SUL-1.0",
+            ecosystem="npm",
+            source="test",
+        ),
     ]
-    sbom = SBOM(packages=packages, scan_target="test", scanned_at=datetime.now(timezone.utc), scanner="test")
+    sbom = SBOM(
+        packages=packages, scan_target="test", scanned_at=datetime.now(timezone.utc), scanner="test"
+    )
     ctx = make_context(deployment_model="distributed", customers_pay=True)
     findings = evaluate(sbom, ctx, rules)
     critical = [f for f in findings if f.severity == "critical" and "Commercial" in f.message]

@@ -77,11 +77,11 @@ def test_parse_version(text, expected):
 
 def test_bsl_release_converts_on_its_change_date():
     package = Package(name="cockroach", version="19.2.0", ecosystem="docker", source="test")
-    entry = next(
-        r for r in _products()["docker", "cockroach"]["releases"] if r["from"] == "19.2.0"
-    )
+    entry = next(r for r in _products()["docker", "cockroach"]["releases"] if r["from"] == "19.2.0")
     changed = date.fromisoformat(entry["change_date"])
-    before = release_license(package, changed.replace(day=changed.day) - (date(2, 1, 2) - date(2, 1, 1)))
+    before = release_license(
+        package, changed.replace(day=changed.day) - (date(2, 1, 2) - date(2, 1, 1))
+    )
     on_the_day = release_license(package, changed)
     assert before.license_id == "BSL-1.1" and before.converted is None
     assert on_the_day.license_id == "Apache-2.0" and str(changed) in on_the_day.converted
@@ -108,7 +108,11 @@ def test_evaluator_prefers_the_release_over_declared_licence_and_name_rules(rule
 
     def findings(version):
         package = Package(
-            name="redis", version=version, license_id="UNRECOGNIZED-LICENSE", ecosystem="os", source="t"
+            name="redis",
+            version=version,
+            license_id="UNRECOGNIZED-LICENSE",
+            ecosystem="os",
+            source="t",
         )
         sbom = SBOM(
             packages=[package], scan_target="t", scanned_at="2026-01-01T00:00:00Z", scanner="t"

@@ -46,7 +46,9 @@ def scan_k8s(namespace: str | None = None, kubeconfig: str | None = None) -> SBO
     if kubeconfig:
         cmd += ["--kubeconfig", kubeconfig]
 
-    result = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=30)
+    result = subprocess.run(
+        cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=30
+    )
     if result.returncode != 0:
         raise ObligoError(
             f"kubectl failed to list pods:\n{result.stderr.strip()}\n\n"

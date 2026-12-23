@@ -3,7 +3,7 @@
 ```bash
 uv venv && uv pip install -e ".[dev]"
 pytest tests/ -q
-ruff check . && ruff format --check .
+ruff check . && ruff format .
 ```
 
 No external tool is needed for the tests, and they do not use the network.

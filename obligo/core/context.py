@@ -72,6 +72,4 @@ def load_context(path: Path) -> Context:
         for err in exc.errors():
             field = ".".join(str(p) for p in err["loc"]) or "<root>"
             messages.append(f"  - {field}: {err['msg']}")
-        raise ObligoError(
-            f"Invalid context file {path}:\n" + "\n".join(messages)
-        ) from exc
+        raise ObligoError(f"Invalid context file {path}:\n" + "\n".join(messages)) from exc

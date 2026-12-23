@@ -84,9 +84,7 @@ def load_policy(path: Path) -> Policy:
         for err in exc.errors():
             field = ".".join(str(p) for p in err["loc"]) or "<root>"
             messages.append(f"  - {field}: {err['msg']}")
-        raise ObligoError(
-            f"Invalid policy file {path}:\n" + "\n".join(messages)
-        ) from exc
+        raise ObligoError(f"Invalid policy file {path}:\n" + "\n".join(messages)) from exc
     if policy.rules_dir is not None and not policy.rules_dir.is_absolute():
         policy = policy.model_copy(update={"rules_dir": path.parent / policy.rules_dir})
     return policy
@@ -124,8 +122,7 @@ def apply_waivers(
             covered = [
                 pkg
                 for pkg in kept_packages
-                if not waiver.packages
-                or any(fnmatch.fnmatch(pkg, pat) for pat in waiver.packages)
+                if not waiver.packages or any(fnmatch.fnmatch(pkg, pat) for pat in waiver.packages)
             ]
             if covered:
                 waived.append(

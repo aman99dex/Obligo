@@ -161,7 +161,10 @@ def test_spdx_input_ignores_the_described_root_and_noassertion(tmp_path):
     }  # fmt: skip
 
 
-@pytest.mark.parametrize("content", ["<bom/>", "[]", '{"a": 1}', '{"bomFormat": "CycloneDX", "components": [{"licenses": 3}]}'])
+@pytest.mark.parametrize(
+    "content",
+    ["<bom/>", "[]", '{"a": 1}', '{"bomFormat": "CycloneDX", "components": [{"licenses": 3}]}'],
+)
 def test_unusable_sbom_is_a_clean_error(tmp_path, content):
     path = tmp_path / "bom.json"
     path.write_text(content, encoding="utf-8")

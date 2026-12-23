@@ -36,7 +36,10 @@ from obligo.core.license_normalize import normalize
         ("Apache-2.0 WITH LLVM-exception", "Apache-2.0"),
         ("GPL-2.0-only WITH Classpath-exception-2.0", "GPL-2.0-with-classpath-exception"),
         # A WITH clause inside an OR must not swallow the alternative.
-        ("GPL-2.0-only WITH Classpath-exception-2.0 OR MIT", "GPL-2.0-with-classpath-exception OR MIT"),
+        (
+            "GPL-2.0-only WITH Classpath-exception-2.0 OR MIT",
+            "GPL-2.0-with-classpath-exception OR MIT",
+        ),
         # Commons Clause is a RESTRICTIVE WITH rider — dropping it would
         # silently convert a no-sale license into plain Apache-2.0.
         ("Apache-2.0 WITH Commons-Clause", "Apache-2.0 AND Commons-Clause"),

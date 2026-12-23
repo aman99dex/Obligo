@@ -83,7 +83,9 @@ def _classify(text: str) -> str | None:
         return "Apache-2.0 AND Elastic-1.0"
     if has("CockroachDB Software License Agreement|^CockroachDB Software License"):
         return "CockroachDB-Software-License"
-    if has(r"Licensed Work:|variously licensed under the Business Source|governed by the Business Source"):
+    if has(
+        r"Licensed Work:|variously licensed under the Business Source|governed by the Business Source"
+    ):
         return "BSL-1.1"
     if has("Functional Source License"):
         return "FSL-1.1-ALv2"
@@ -115,8 +117,12 @@ def _change_license(text: str) -> str | None:
     m = re.search(r"Change License:\s*(.+)", text)
     if not m:
         return None
-    for needle, spdx in (("MPL", "MPL-2.0"), ("Mozilla", "MPL-2.0"), ("Apache", "Apache-2.0"),
-                         ("General Public License", "GPL-2.0")):
+    for needle, spdx in (
+        ("MPL", "MPL-2.0"),
+        ("Mozilla", "MPL-2.0"),
+        ("Apache", "Apache-2.0"),
+        ("General Public License", "GPL-2.0"),
+    ):
         if needle in m.group(1):
             return spdx
     return None
@@ -147,25 +153,38 @@ def _tags(repo: str) -> dict[str, date]:
     owner, name = repo.split("/")
     dates: dict[str, date] = {}
     for kind, args, node in (
-        ("refs", 'refPrefix:"refs/tags/",first:100',
-         "name target{... on Tag{tagger{date} target{... on Commit{committedDate}}} ... on Commit{committedDate}}"),
+        (
+            "refs",
+            'refPrefix:"refs/tags/",first:100',
+            "name target{... on Tag{tagger{date} target{... on Commit{committedDate}}} ... on Commit{committedDate}}",
+        ),
         ("releases", "first:100", "tagName publishedAt"),
     ):
         cursor = ""
         while True:
             after = f',after:"{cursor}"' if cursor else ""
-            query = (f'{{repository(owner:"{owner}",name:"{name}"){{{kind}({args}{after})'
-                     f"{{pageInfo{{hasNextPage endCursor}} nodes{{{node}}}}}}}}}")
-            out = subprocess.run(["gh", "api", "graphql", "-f", f"query={query}"],
-                                 capture_output=True, text=True, encoding="utf-8", check=True)
+            query = (
+                f'{{repository(owner:"{owner}",name:"{name}"){{{kind}({args}{after})'
+                f"{{pageInfo{{hasNextPage endCursor}} nodes{{{node}}}}}}}}}"
+            )
+            out = subprocess.run(
+                ["gh", "api", "graphql", "-f", f"query={query}"],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=True,
+            )
             page = json.loads(out.stdout)["data"]["repository"][kind]
             for n in page["nodes"]:
                 if kind == "releases":
                     stamp, tag = n["publishedAt"], n["tagName"]
                 else:
                     target, tag = n["target"], n["name"]
-                    stamp = ((target.get("tagger") or {}).get("date") or target.get("committedDate")
-                             or (target.get("target") or {}).get("committedDate"))
+                    stamp = (
+                        (target.get("tagger") or {}).get("date")
+                        or target.get("committedDate")
+                        or (target.get("target") or {}).get("committedDate")
+                    )
                 if stamp:
                     dates[tag] = date.fromisoformat(stamp[:10])
             if not page["pageInfo"]["hasNextPage"]:
@@ -185,8 +204,10 @@ def _inspect(repo: str, tag: str, published: date | None, files: list[str]) -> d
             print(f"  ?? {repo}@{tag}:{path} not classified: {text[:80]!r}", file=sys.stderr)
             continue
         if result is None:
-            result = {"license": license_id,
-                      "source": f"https://github.com/{repo}/blob/{tag}/{path}"}
+            result = {
+                "license": license_id,
+                "source": f"https://github.com/{repo}/blob/{tag}/{path}",
+            }
         if license_id != "BSL-1.1" or result["license"] != "BSL-1.1":
             break
         explicit = re.search(r"Change Date:\s*(\d{4}-\d{2}-\d{2})", text)
@@ -237,16 +258,27 @@ def main() -> int:
             if runs and runs[-1]["key"] == key:
                 runs[-1]["through"] = version
             else:
-                runs.append({"key": key, "from": version, "through": version,
-                             "source": fact["source"]})
+                runs.append(
+                    {"key": key, "from": version, "through": version, "source": fact["source"]}
+                )
         print(f"{product}: {checked}/{len(versions)} tags classified, {len(runs)} runs")
-        lines += [f"  - product: {product}", f"    names: {json.dumps(names)}",
-                  f"    ecosystems: {json.dumps(ecosystems)}", f"    tags_checked: {checked}",
-                  "    releases:"]
+        lines += [
+            f"  - product: {product}",
+            f"    names: {json.dumps(names)}",
+            f"    ecosystems: {json.dumps(ecosystems)}",
+            f"    tags_checked: {checked}",
+            "    releases:",
+        ]
         for run in runs:
-            fields = {"from": run["from"], "through": run["through"], **run["key"],
-                      "source": run["source"]}
-            lines.append("      - {" + ", ".join(f"{k}: {json.dumps(v)}" for k, v in fields.items()) + "}")
+            fields = {
+                "from": run["from"],
+                "through": run["through"],
+                **run["key"],
+                "source": run["source"],
+            }
+            lines.append(
+                "      - {" + ", ".join(f"{k}: {json.dumps(v)}" for k, v in fields.items()) + "}"
+            )
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     return 0
 

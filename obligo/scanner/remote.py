@@ -130,9 +130,7 @@ def _connect(endpoint: SSHEndpoint) -> paramiko.SSHClient:
             f"SSH error connecting to {endpoint.host}:{endpoint.port} — {exc}"
         ) from exc
     except (TimeoutError, OSError) as exc:
-        raise ObligoError(
-            f"Could not reach {endpoint.host}:{endpoint.port} — {exc}"
-        ) from exc
+        raise ObligoError(f"Could not reach {endpoint.host}:{endpoint.port} — {exc}") from exc
     return client
 
 
@@ -144,9 +142,7 @@ def _connect_via_bastion(bastion: SSHEndpoint, target: SSHEndpoint) -> paramiko.
 
     try:
         transport = bastion_client.get_transport()
-        sock = transport.open_channel(
-            "direct-tcpip", (target.host, target.port), ("127.0.0.1", 0)
-        )
+        sock = transport.open_channel("direct-tcpip", (target.host, target.port), ("127.0.0.1", 0))
     except Exception as exc:
         raise ObligoError(
             f"Connected to bastion at {bastion.host}, but could not reach "

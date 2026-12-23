@@ -91,9 +91,7 @@ def scan_docker_image(image_ref: str, online: bool = True) -> SBOM:
         ) from exc
     if result.returncode != 0:
         hint = f"\n\n{auth_instructions(image_ref, registry)}" if registry else ""
-        raise ObligoError(
-            f"syft failed to scan {image_ref}:\n{result.stderr.strip()}{hint}"
-        )
+        raise ObligoError(f"syft failed to scan {image_ref}:\n{result.stderr.strip()}{hint}")
 
     try:
         data = json.loads(result.stdout or "{}")

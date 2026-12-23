@@ -28,14 +28,18 @@ def test_db_show_unknown_id_exits_nonzero():
 def test_scan_k8s_no_cluster_gives_clear_error(tmp_path):
     context = tmp_path / "context.yaml"
     runner.invoke(app, ["init", str(context)])
-    result = runner.invoke(app, ["scan", "k8s", "--kubeconfig", "/nonexistent/kubeconfig", "--context", str(context)])
+    result = runner.invoke(
+        app, ["scan", "k8s", "--kubeconfig", "/nonexistent/kubeconfig", "--context", str(context)]
+    )
     assert result.exit_code == 2
 
 
 def test_scan_ssh_unreachable_host_gives_clear_error(tmp_path):
     context = tmp_path / "context.yaml"
     runner.invoke(app, ["init", str(context)])
-    result = runner.invoke(app, ["scan", "ssh", "user@nonexistent.invalid.host", "--context", str(context)])
+    result = runner.invoke(
+        app, ["scan", "ssh", "user@nonexistent.invalid.host", "--context", str(context)]
+    )
     assert result.exit_code == 2
     assert "Could not reach" in result.output
 
@@ -68,9 +72,7 @@ def test_scan_codebase_strict_fails_on_incomplete_scan(tmp_path):
     assert result.exit_code == 2
 
     # Without --strict the same scan stays exit 0 (warnings only).
-    result = runner.invoke(
-        app, ["scan", "codebase", str(project), "--context", str(context)]
-    )
+    result = runner.invoke(app, ["scan", "codebase", str(project), "--context", str(context)])
     assert result.exit_code == 0
 
 
@@ -132,13 +134,24 @@ def test_scan_codebase_cyclonedx_output_is_valid_shape(tmp_path, monkeypatch):
     project.mkdir()
     (project / "package.json").write_text('{"name": "x", "version": "1.0.0"}')
     (project / "package-lock.json").write_text(
-        _json.dumps({"lockfileVersion": 3, "packages": {"node_modules/@scope/lp": {"version": "1.3.0"}}})
+        _json.dumps(
+            {"lockfileVersion": 3, "packages": {"node_modules/@scope/lp": {"version": "1.3.0"}}}
+        )
     )
     monkeypatch.setattr(_shutil, "which", lambda name: None)
 
     result = runner.invoke(
         app,
-        ["scan", "codebase", str(project), "--context", str(context), "-f", "cyclonedx", "--offline"],
+        [
+            "scan",
+            "codebase",
+            str(project),
+            "--context",
+            str(context),
+            "-f",
+            "cyclonedx",
+            "--offline",
+        ],
     )
     doc = _json.loads(result.stdout)
     assert doc["bomFormat"] == "CycloneDX"
@@ -159,7 +172,9 @@ def test_scan_codebase_sarif_output_is_valid_shape(tmp_path, monkeypatch):
     project.mkdir()
     (project / "package.json").write_text('{"name": "x", "version": "1.0.0"}')
     (project / "package-lock.json").write_text(
-        _json.dumps({"lockfileVersion": 3, "packages": {"node_modules/mystery": {"version": "1.0.0"}}})
+        _json.dumps(
+            {"lockfileVersion": 3, "packages": {"node_modules/mystery": {"version": "1.0.0"}}}
+        )
     )
     monkeypatch.setattr(_shutil, "which", lambda name: None)
 

@@ -72,10 +72,14 @@ def test_cyclonedx_is_schema_valid(sbom):
     validate(document, "bom-1.5.schema.json")
     by_name = {c["name"]: c for c in document["components"]}
     assert by_name["@babel/core"]["purl"] == "pkg:npm/%40babel/core@7.0.0"
-    assert by_name["com.google.guava:guava"]["purl"] == "pkg:maven/com.google.guava/guava@33.0.0-jre"
+    assert (
+        by_name["com.google.guava:guava"]["purl"] == "pkg:maven/com.google.guava/guava@33.0.0-jre"
+    )
     assert by_name["dual"]["licenses"] == [{"expression": "MIT OR SUL-1.0"}]
     assert by_name["fair-code"]["licenses"] == [{"license": {"name": "SUL-1.0"}}]
-    assert by_name["commons"]["licenses"] == [{"expression": "Apache-2.0 AND LicenseRef-Commons-Clause"}]
+    assert by_name["commons"]["licenses"] == [
+        {"expression": "Apache-2.0 AND LicenseRef-Commons-Clause"}
+    ]
     # Half an expression would claim something nobody established.
     assert "licenses" not in by_name["half-known"] and "licenses" not in by_name["mystery"]
     # The version decides, not the (missing) declared licence.

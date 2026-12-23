@@ -106,7 +106,7 @@ def _apply_operator(actual, op_dict: dict) -> bool:
             f"Condition operator must have exactly one key from {sorted(_OPERATORS)}, "
             f"got {op_dict!r}"
         )
-    (op, value), = op_dict.items()
+    ((op, value),) = op_dict.items()
     if op not in _OPERATORS:
         raise ObligoError(f"Unknown condition operator: {op}")
     try:
@@ -254,9 +254,7 @@ def _load_rules_dir(rules_dir: Path) -> list[LicenseRule]:
             except ValidationError as exc:
                 raise ObligoError(f"Invalid rule entry in {yaml_path}: {exc}") from exc
             if rule.id in seen_ids:
-                raise ObligoError(
-                    f"Duplicate license rule id '{rule.id}' found in {yaml_path}"
-                )
+                raise ObligoError(f"Duplicate license rule id '{rule.id}' found in {yaml_path}")
             seen_ids.add(rule.id)
             _validate_ecosystems(rule)
             for violation in rule.violations:

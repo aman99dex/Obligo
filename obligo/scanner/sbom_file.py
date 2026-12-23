@@ -97,7 +97,9 @@ def _spdx_package(entry: dict, source: str) -> Package | None:
     # Concluded is a reviewer's finding and outranks what the author declared.
     stated = [entry.get("licenseConcluded"), entry.get("licenseDeclared")]
     value = next((v for v in stated if v and v not in _SPDX_EMPTY), None)
-    return _package(entry.get("name"), entry.get("versionInfo"), purl, [value] if value else [], source)
+    return _package(
+        entry.get("name"), entry.get("versionInfo"), purl, [value] if value else [], source
+    )
 
 
 def _package(

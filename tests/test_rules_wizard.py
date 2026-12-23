@@ -17,7 +17,9 @@ from tests.conftest import make_context
 def _make_sbom(pkg: Package) -> SBOM:
     from datetime import datetime, timezone
 
-    return SBOM(packages=[pkg], scan_target="test", scanned_at=datetime.now(timezone.utc), scanner="test")
+    return SBOM(
+        packages=[pkg], scan_target="test", scanned_at=datetime.now(timezone.utc), scanner="test"
+    )
 
 
 def _drive_wizard(monkeypatch, prompts, confirms):
@@ -51,8 +53,12 @@ def test_wizard_builds_gpl_style_rule_and_evaluates_correctly(tmp_path, monkeypa
     rules = load_rules(tmp_path)
     ctx = make_context(source_is_proprietary=True, you_distribute_modified_version=True)
     pkg = Package(
-        name="some-lib", version="1.0.0", raw_license="MYGPL-TEST-1.0", license_id="MYGPL-TEST-1.0",
-        ecosystem="npm", source="test",
+        name="some-lib",
+        version="1.0.0",
+        raw_license="MYGPL-TEST-1.0",
+        license_id="MYGPL-TEST-1.0",
+        ecosystem="npm",
+        source="test",
     )
     findings = evaluate(_make_sbom(pkg), ctx, rules)
     assert any(f.rule_id == "MYGPL-TEST-1.0" and f.severity == "critical" for f in findings)
@@ -63,8 +69,12 @@ def test_wizard_builds_managed_service_rule_with_tiers(tmp_path, monkeypatch):
     _drive_wizard(
         monkeypatch,
         prompts=[
-            "My SSPL-Style License", "MYSSPL-TEST-1.0", "mysspl-*",
-            "Startup", "20", "",  # one tier, then blank to stop
+            "My SSPL-Style License",
+            "MYSSPL-TEST-1.0",
+            "mysspl-*",
+            "Startup",
+            "20",
+            "",  # one tier, then blank to stop
             "1",  # managed-service choice: [1] formally-offered-as-a-product
         ],
         confirms=[
@@ -88,11 +98,17 @@ def test_wizard_builds_managed_service_rule_with_tiers(tmp_path, monkeypatch):
     rules = load_rules(tmp_path)
     ctx = make_context(deployment_model="distributed", customers_pay=True)
     pkg = Package(
-        name="mysspl-server", version="1.0.0", raw_license="MYSSPL-TEST-1.0",
-        license_id="MYSSPL-TEST-1.0", ecosystem="npm", source="test",
+        name="mysspl-server",
+        version="1.0.0",
+        raw_license="MYSSPL-TEST-1.0",
+        license_id="MYSSPL-TEST-1.0",
+        ecosystem="npm",
+        source="test",
     )
     findings = evaluate(_make_sbom(pkg), ctx, rules)
-    critical = next(f for f in findings if f.rule_id == "MYSSPL-TEST-1.0" and f.severity == "critical")
+    critical = next(
+        f for f in findings if f.rule_id == "MYSSPL-TEST-1.0" and f.severity == "critical"
+    )
     assert "Startup" in critical.eligible_tiers
 
 
@@ -120,17 +136,25 @@ def test_wizard_reconstructs_sspl_style_network_service_trigger(tmp_path, monkey
     }
 
     rules = load_rules(tmp_path)
-    ctx = make_context(deployment_model="saas", users_interact_over_network=True, source_is_proprietary=True)
+    ctx = make_context(
+        deployment_model="saas", users_interact_over_network=True, source_is_proprietary=True
+    )
     pkg = Package(
-        name="some-lib", version="1.0.0", raw_license="MYSSPL2-TEST-1.0",
-        license_id="MYSSPL2-TEST-1.0", ecosystem="npm", source="test",
+        name="some-lib",
+        version="1.0.0",
+        raw_license="MYSSPL2-TEST-1.0",
+        license_id="MYSSPL2-TEST-1.0",
+        ecosystem="npm",
+        source="test",
     )
     findings = evaluate(_make_sbom(pkg), ctx, rules)
     assert any(f.rule_id == "MYSSPL2-TEST-1.0" and f.severity == "critical" for f in findings)
 
     # Crucially: fires WITHOUT you_offer_as_managed_service being set — the
     # whole point of choosing the broader SSPL-style trigger.
-    ctx_default = make_context(deployment_model="saas", users_interact_over_network=True, source_is_proprietary=True)
+    ctx_default = make_context(
+        deployment_model="saas", users_interact_over_network=True, source_is_proprietary=True
+    )
     assert ctx_default.you_offer_as_managed_service is False
 
 
@@ -156,7 +180,9 @@ def test_wizard_rejects_colliding_id(tmp_path, monkeypatch):
     import yaml
 
     existing = tmp_path / "existing.yaml"
-    existing.write_text(yaml.dump([{"id": "MIT", "name": "MIT", "risk_tier": "safe", "violations": []}]))
+    existing.write_text(
+        yaml.dump([{"id": "MIT", "name": "MIT", "risk_tier": "safe", "violations": []}])
+    )
 
     rules_path = tmp_path / "custom.yaml"
     _drive_wizard(monkeypatch, prompts=["My Safe License", "MIT", ""], confirms=[])

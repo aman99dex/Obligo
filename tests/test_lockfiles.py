@@ -168,7 +168,9 @@ def write(directory, **files):
     for name, content in files.items():
         path = directory / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content if isinstance(content, str) else json.dumps(content), encoding="utf-8")
+        path.write_text(
+            content if isinstance(content, str) else json.dumps(content), encoding="utf-8"
+        )
 
 
 @pytest.fixture(autouse=True)
@@ -247,7 +249,10 @@ def test_private_packages_are_never_looked_up(tmp_path):
 
 def test_non_ascii_lockfile_is_read_as_utf8(tmp_path):
     # Crashed on Windows, where read_text() defaults to cp1252.
-    write(tmp_path, **{"package-lock.json": LOCK_WITH % ', "license": "MIT", "x": "\u0141ukasz \u201d"'})
+    write(
+        tmp_path,
+        **{"package-lock.json": LOCK_WITH % ', "license": "MIT", "x": "\u0141ukasz \u201d"'},
+    )
     assert len(scan_codebase(tmp_path, online=False).packages) == 1
 
 
@@ -260,7 +265,9 @@ def test_malformed_lockfile_degrades_to_a_warning(tmp_path):
 
 def test_manifest_without_lockfile_is_reported_once_per_ecosystem(tmp_path):
     for name in ("a", "b", "c"):
-        write(tmp_path / name, **{"package.json": {"name": name, "dependencies": {"left-pad": "1"}}})
+        write(
+            tmp_path / name, **{"package.json": {"name": name, "dependencies": {"left-pad": "1"}}}
+        )
     write(tmp_path / "no-deps", **{"package.json": {"name": "d"}})
     warnings = scan_codebase(tmp_path, online=False).warnings
     assert len(warnings) == 1 and "3 manifest(s)" in warnings[0]
@@ -272,7 +279,10 @@ def test_workspace_member_covered_by_root_lockfile_is_not_reported(tmp_path):
         **{
             "package.json": {"name": "root", "workspaces": ["pkgs/*"]},
             "package-lock.json": LOCK_WITH % ', "license": "MIT"',
-            "pkgs/a/package.json": {"name": "a", "dependencies": {"express": "^4", "b": "workspace:*", "ts": "catalog:"}},
+            "pkgs/a/package.json": {
+                "name": "a",
+                "dependencies": {"express": "^4", "b": "workspace:*", "ts": "catalog:"},
+            },
         },
     )
     assert scan_codebase(tmp_path, online=False).warnings == []
@@ -489,7 +499,10 @@ def test_python_license_precedence():
     assert registry.python_license({"license_expression": "MIT", "license": None}) == "MIT"
     info = {
         "license": "long license text " * 20,
-        "classifiers": ["License :: OSI Approved :: MIT License", "Programming Language :: Python :: 3"],
+        "classifiers": [
+            "License :: OSI Approved :: MIT License",
+            "Programming Language :: Python :: 3",
+        ],
     }
     assert registry.python_license(info) == "MIT License"
 
