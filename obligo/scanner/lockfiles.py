@@ -37,6 +37,7 @@ except ModuleNotFoundError:  # Python 3.10
 
 import yaml
 
+from obligo.paths import inside, is_link, is_real_file, subfolders
 from obligo.scanner.registry import npm_license_field, parse_xml, python_license
 
 logger = logging.getLogger(__name__)
@@ -76,7 +77,8 @@ def _config_files(directory: Path, root: Path, *names: str) -> list[Path]:
     """Files called one of `names` in `directory` and its parents up to `root`."""
     found = []
     for folder in (directory, *directory.parents):
-        found += [folder / n for n in names if (folder / n).is_file()]
+        files = [inside(root, folder, n) for n in names]
+        found += [file for file in files if file and file.is_file()]
         if folder == root:
             break
     return found
@@ -141,7 +143,15 @@ def mark_dev_only(packages: list[LockedPackage], runtime: set[str], everything: 
 
 # --- npm -------------------------------------------------------------------
 
-_NPM_HOSTS = {"registry.npmjs.org", "registry.yarnpkg.com"}
+_NPM_HOSTS = {"registry.npmjs.org", "registry.yarnpkg.com", "registry.npmmirror.com"}
+
+
+def _is_public(url: str, hosts: set[str]) -> bool:
+    """OBLIGO_PUBLIC_HOSTS: servers the user knows to have public packages only."""
+    host = _host(url)
+    # A URL with no host (a path, "${INDEX}") says nothing, so it is not public.
+    extra = os.environ.get("OBLIGO_PUBLIC_HOSTS", "").lower().split(",")
+    return bool(host) and (host in hosts or host in extra)
 
 
 def _host(url: str) -> str:
@@ -152,7 +162,7 @@ def _host(url: str) -> str:
 
 
 def _is_public_npm(resolved: object) -> bool | None:
-    return _host(resolved) in _NPM_HOSTS if isinstance(resolved, str) else None
+    return _is_public(resolved, _NPM_HOSTS) if isinstance(resolved, str) else None
 
 
 def _parse_package_lock(path: Path) -> list[LockedPackage]:
@@ -326,24 +336,27 @@ def read_node_modules(project: Path) -> list[LockedPackage]:
     are skipped: pnpm's lead to a real copy under .pnpm, npm's to workspace
     members."""
     packages = []
+    own_lock = project / "node_modules" / ".package-lock.json"
     try:  # npm keeps the lockfile of what it installed here
-        installed = _parse_package_lock(project / "node_modules" / ".package-lock.json")
+        safe = not is_link(own_lock.parent) and is_real_file(own_lock)
+        installed = _parse_package_lock(own_lock) if safe else []
     except (OSError, ValueError, AttributeError):
         installed = []
     public = {(p.name, p.version): p.public for p in installed}
     stack = [project / "node_modules"]
     while stack:
-        try:
-            children = [c for c in stack.pop().iterdir() if c.is_dir() and not c.is_symlink()]
-        except OSError:
+        folder = stack.pop()
+        if is_link(folder):
             continue
-        for child in children:
+        for child in subfolders(folder):
             if child.name == ".pnpm":
-                stack.extend(c / "node_modules" for c in child.iterdir())
+                stack.extend(c / "node_modules" for c in subfolders(child))
             elif child.name.startswith("@"):
                 stack.append(child)
             elif not child.name.startswith("."):
                 stack.append(child / "node_modules")
+                if is_link(child / "package.json"):
+                    continue
                 try:
                     manifest = json.loads((child / "package.json").read_text(encoding="utf-8"))
                 except (OSError, ValueError):
@@ -391,7 +404,7 @@ def _parse_poetry_lock(path: Path) -> list[LockedPackage]:
 
 def _is_public_uv(source: dict | None) -> bool | None:
     """{registry = "https://pypi.org/simple"}, {git = "..."}, {url = "..."}"""
-    return _host(str(source.get("registry"))) in _PYPI_HOSTS if source else None
+    return _is_public(str(source.get("registry")), _PYPI_HOSTS) if source else None
 
 
 def _parse_uv_lock(path: Path) -> list[LockedPackage]:
@@ -422,7 +435,7 @@ def _parse_uv_lock(path: Path) -> list[LockedPackage]:
 def _parse_pipfile_lock(path: Path) -> list[LockedPackage]:
     data = json.loads(read_text(path))
     sources = (data.get("_meta") or {}).get("sources") or []
-    is_public = {s.get("name"): _host(str(s.get("url"))) in _PYPI_HOSTS for s in sources}
+    is_public = {s.get("name"): _is_public(str(s.get("url")), _PYPI_HOSTS) for s in sources}
     packages = []
     for section in ("default", "develop"):
         for name, info in (data.get(section) or {}).items():
@@ -452,7 +465,13 @@ _DEV_WORDS = {
     "dev", "develop", "development", "test", "tests", "testing", "lint", "linting", "doc", "docs",
     "build", "ci", "typing", "mypy",
 }  # fmt: skip
-_PYPI_HOSTS = {"pypi.org", "pypi.python.org", "files.pythonhosted.org", "download.pytorch.org"}
+_PYPI_HOSTS = {
+    "pypi.org", "pypi.python.org", "files.pythonhosted.org", "test.pypi.org",
+    # Vendors' and piwheels' builds, and mirrors run for the general public.
+    "download.pytorch.org", "pypi.nvidia.com", "www.piwheels.org", "pypi.tuna.tsinghua.edu.cn",
+    "mirrors.aliyun.com", "mirrors.cloud.tencent.com", "pypi.mirrors.ustc.edu.cn",
+    "pypi.doubanio.com",
+}  # fmt: skip
 _INDEX_OPTIONS = ("-i", "--index-url", "--extra-index-url", "-f", "--find-links")
 # Options that change how pip installs, not what.
 _OTHER_OPTIONS = (
@@ -498,12 +517,12 @@ def _parse_requirements_txt(path: Path, root: Path | None = None) -> list[Locked
     packages: list[LockedPackage] = []
     pins: dict[str, str | None] = {}
     seen: set[Path] = set()
-    root = (root or path.parent).resolve()
+    root = root or path.parent
 
     def read(file: Path, constraints: bool) -> None:
-        if file.resolve() in seen:
+        if file in seen:
             return
-        seen.add(file.resolve())
+        seen.add(file)
         strange = []
         for raw_line in re.sub(r"\\\r?\n", " ", read_text(file)).splitlines():
             line = re.sub(r"(^|\s)#.*$", "", raw_line).strip()
@@ -514,9 +533,11 @@ def _parse_requirements_txt(path: Path, root: Path | None = None) -> list[Locked
             if line.startswith("-"):
                 option, value = _option(line)
                 if option in ("-r", "--requirement", "-c", "--constraint"):
-                    target = file.parent / value
-                    if "://" in value or not target.resolve().is_relative_to(root):
-                        logger.warning("%s: %s is outside the scanned directory", file, value)
+                    target = None if "://" in value else inside(root, file.parent, value)
+                    if target is None:
+                        logger.warning(
+                            "%s: %s is outside the scanned directory and was NOT read", file, value
+                        )
                     elif not target.is_file():
                         logger.warning("%s: %s does not exist", file, value)
                     else:
@@ -546,7 +567,7 @@ def _parse_requirements_txt(path: Path, root: Path | None = None) -> list[Locked
                 strange.append(raw_line)
         _not_understood(file, strange)
 
-    read(path, constraints=False)
+    read(inside(root, path) or path, constraints=False)
     for package in packages:
         package.dev = _is_dev_file(path)
         package.version = package.version or pins.get(_python_key(package.name))
@@ -557,15 +578,35 @@ def _python_key(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
+def _descend(folder: Path, *patterns: str) -> list[Path]:
+    """glob("/".join(patterns)) for directories, without following links."""
+    folders = [folder]
+    for pattern in patterns:
+        folders = [c for f in folders for c in subfolders(f) if fnmatchcase(c.name, pattern)]
+    return folders
+
+
+def _has_linked_metadata(site: Path) -> bool:
+    files = ("METADATA", "PKG-INFO", "EGG-INFO", "direct_url.json")
+    return any(
+        is_link(entry) or any(is_link(entry / name) for name in files)
+        for entry in site.iterdir()
+        if entry.name.endswith((".dist-info", ".egg-info", ".egg"))
+    )
+
+
 def read_venv(project: Path) -> list[LockedPackage]:
     """Installed distributions, from *.dist-info metadata in .venv/ or venv/.
     Reads files only; the environment's interpreter is never started."""
     packages = []
     for name in (".venv", "venv"):
         for site in (
-            *(project / name).glob("lib/python*/site-packages"),
-            *(project / name).glob("Lib/site-packages"),
+            *_descend(project, name, "[lL]ib", "python*", "site-packages"),
+            *_descend(project, name, "[lL]ib", "site-packages"),
         ):
+            if _has_linked_metadata(site):
+                logger.warning("%s contains links and was NOT scanned", site)
+                continue
             for dist in metadata.distributions(path=[str(site)]):
                 meta = dist.metadata
                 if not meta or not meta.get("Name"):
@@ -665,7 +706,7 @@ def _parse_gemfile_lock(path: Path) -> list[LockedPackage]:
             section, public = line.strip(), line.strip() == "GEM"
         elif line.startswith("  remote:"):
             # One GEM section can list several servers for the same gems.
-            public = public and _host(line.split(":", 1)[1].strip()) in _RUBYGEMS_HOSTS
+            public = public and _is_public(line.split(":", 1)[1].strip(), _RUBYGEMS_HOSTS)
         elif section in _GEM_SECTIONS and (match := _GEM_RE.match(line)):
             packages.append(LockedPackage(match.group(1), match.group(2), public=public))
         elif section in _GEM_SECTIONS and packages and re.match(r"^ {6}\S", line):
@@ -746,7 +787,8 @@ def _parse_csproj(path: Path) -> list[LockedPackage]:
     references = list(parse_xml(path.read_bytes()).iter("PackageReference"))
     # MSBuild imports the nearest file of each name.
     for shared in ("Directory.Packages.props", "Directory.Build.props", "Directory.Build.targets"):
-        file = next((p / shared for p in path.resolve().parents if (p / shared).is_file()), None)
+        folders = path.resolve().parents  # the caller made sure `path` stays in the project
+        file = next((p / shared for p in folders if is_real_file(p / shared)), None)
         if file is None:
             continue
         tree = parse_xml(file.read_bytes())
@@ -766,11 +808,13 @@ def _parse_csproj(path: Path) -> list[LockedPackage]:
 
 def read_nuget_assets(project: Path) -> list[LockedPackage]:
     """The resolved graph `dotnet restore` leaves in obj/."""
+    if is_link(project / "obj") or is_link(project / "obj" / "project.assets.json"):
+        return []
     try:
         data = json.loads((project / "obj" / "project.assets.json").read_text(encoding="utf-8"))
         restore = (data.get("project") or {}).get("restore") or {}
-        sources = {_host(url) for url in restore.get("sources") or {}}
-        public = sources <= _NUGET_HOSTS if sources else None
+        sources = list(restore.get("sources") or {})
+        public = all(_is_public(url, _NUGET_HOSTS) for url in sources) if sources else None
         return [
             LockedPackage(*key.split("/", 1), public=public)
             for key, info in (data.get("libraries") or {}).items()
@@ -818,8 +862,7 @@ def private_by_config(eco: str, directory: Path, root: Path) -> Callable[[str], 
     if eco == "npm":
         return _private_npm(directory, root)
     if eco == "pip":
-        private = any(_host(url) not in _PYPI_HOSTS for url in _python_indexes(directory, root))
-        return lambda name: private
+        return _private_python(directory, root)
     if eco == "nuget":
         return _private_nuget(directory, root)
     return lambda name: False
@@ -841,29 +884,57 @@ def _private_npm(directory: Path, root: Path) -> Callable[[str], bool]:
     def is_private(name: str) -> bool:
         scope = name.split("/", 1)[0] if name.startswith("@") else ""
         url = servers.get(scope) or servers.get("")
-        return url is not None and _host(url) not in _NPM_HOSTS
+        return url is not None and not _is_public(url, _NPM_HOSTS)
 
     return is_private
 
 
-def _python_indexes(directory: Path, root: Path) -> list[str]:
+def _private_python(directory: Path, root: Path) -> Callable[[str], bool]:
+    """pip asks every index for every name, and a file with an index can be
+    installed together with any other. So one private index makes every name
+    suspect. A directory of archives in the checkout can be listed instead."""
+    local: set[str] = set()
+    for base, url in _python_indexes(directory, root):
+        if _is_public(url, _PYPI_HOSTS):
+            continue
+        folders = (
+            [inside(root, b, url) for b in {base, directory, root}] if "://" not in url else []
+        )
+        folders = [f for f in folders if f and f.is_dir()]
+        if not folders:
+            return lambda name: True
+        for file in (name for folder in folders for name in os.listdir(folder)):
+            # "a-b-1.0.tar.gz" could be a, a-b or a-b-1.0: take them all.
+            parts = file.split("-")
+            local |= {_python_key("-".join(parts[:n])) for n in range(1, len(parts) + 1)}
+    return lambda name: _python_key(name) in local
+
+
+def _python_indexes(directory: Path, root: Path) -> list[tuple[Path, str]]:
+    """(directory a relative path starts from, index URL or path)"""
     urls = []
     folders = [directory, directory.parent, directory / "requirements"]
     options = re.compile(r"^\s*(?:-i|--(?:extra-)?index-url|-f|--find-links)[ =]\s*(\S+)", re.M)
     for folder in folders if directory != root else folders[::2]:
         for file in folder.glob("*requirements*.txt" if folder.name != "requirements" else "*.txt"):
-            urls += options.findall(read_text(file))
+            if safe := inside(root, file):
+                urls += [(folder, url) for url in options.findall(read_text(safe))]
     settings = re.compile(r"^\s*(?:(?:extra-)?index-url|find-links)\s*=\s*(.+(?:\n\s+\S.*)*)", re.M)
     for file in _config_files(directory, root, "pip.conf", "pip.ini"):
-        urls += " ".join(settings.findall(read_text(file))).split()
-    for file in _config_files(directory, root, "pyproject.toml", "uv.toml"):
+        urls += [(file.parent, u) for u in " ".join(settings.findall(read_text(file))).split()]
+    for file in _config_files(directory, root, "pyproject.toml", "uv.toml", "Pipfile"):
         data = tomllib.loads(read_text(file))
         tool = data.get("tool") or {}
         uv = data if file.name == "uv.toml" else tool.get("uv") or {}
-        urls += [str(i.get("url")) for i in uv.get("index") or []]
-        urls += [str(i.get("url")) for i in (tool.get("pdm") or {}).get("source") or []]
+        sources = [*(uv.get("index") or []), *((tool.get("pdm") or {}).get("source") or [])]
+        sources += (tool.get("poetry") or {}).get("source") or []
+        sources += data.get("source") or [] if file.name == "Pipfile" else []
+        # Poetry's built-in source has a name but no URL.
+        found = [str(i["url"]) for i in sources if i.get("url")]
         for section in (uv, uv.get("pip") or {}):
-            urls += filter(None, [section.get("index-url"), *section.get("extra-index-url", [])])
+            found += filter(None, [section.get("index-url"), *section.get("extra-index-url", [])])
+            found += section.get("find-links") or []
+        urls += [(file.parent, url) for url in found]
     return urls
 
 
@@ -873,7 +944,7 @@ def _private_nuget(directory: Path, root: Path) -> Callable[[str], bool]:
     for file in _config_files(directory, root, "nuget.config", "NuGet.config", "NuGet.Config"):
         tree = parse_xml(file.read_bytes())
         for item in tree.findall("./packageSources/add"):
-            if _host(item.get("value") or "") not in _NUGET_HOSTS:
+            if not _is_public(item.get("value") or "", _NUGET_HOSTS):
                 private_sources.add((item.get("key") or "").lower())
         for source in tree.findall("./packageSourceMapping/packageSource"):
             for pattern in source.findall("package"):

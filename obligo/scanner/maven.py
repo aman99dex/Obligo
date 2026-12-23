@@ -24,6 +24,7 @@ from pathlib import Path
 from xml.etree.ElementTree import Element
 
 from obligo.core.license_normalize import UNRECOGNIZED_LICENSE, normalize
+from obligo.paths import inside
 from obligo.scanner.registry import LookupFailed, fetch, parse_xml
 
 logger = logging.getLogger(__name__)
@@ -195,9 +196,10 @@ def _with_parents(pom: Pom, path: Path | None, root: Path | None, online: bool =
             break
         parent, parent_file = None, None
         if path and root and current.parent_path:
-            candidate = (path.parent / current.parent_path).resolve()
-            candidate = candidate / "pom.xml" if candidate.is_dir() else candidate
-            if candidate.is_file() and candidate.is_relative_to(root):
+            candidate = inside(root, path.parent, current.parent_path)
+            if candidate and candidate.is_dir():
+                candidate = inside(root, candidate, "pom.xml")
+            if candidate and candidate.is_file():
                 try:
                     local = parse_pom(candidate.read_bytes())
                 except (OSError, ValueError):

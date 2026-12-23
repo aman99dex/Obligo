@@ -17,6 +17,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from fnmatch import fnmatch
@@ -34,6 +35,7 @@ import yaml
 from obligo.core.license_normalize import UNRECOGNIZED_LICENSE, normalize
 from obligo.core.sbom import SBOM, Package
 from obligo.errors import ObligoError
+from obligo.paths import inside, is_link
 from obligo.scanner.lockfiles import (
     INSTALLED,
     INSTALLED_SOURCE,
@@ -87,14 +89,42 @@ _NO_LOCKFILE_HINT = {
 }
 
 
+def _walk(root: Path) -> Iterator[tuple[str, list[str], list[str]]]:
+    """os.walk() asks where a link leads in order to classify it, which is too
+    late if that is a network share. Here a link is never a directory."""
+    stack = [str(root)]
+    while stack:
+        current = stack.pop()
+        dirs, files = [], []
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    is_dir = not is_link(entry) and entry.is_dir()
+                    (dirs if is_dir else files).append(entry.name)
+        except OSError as exc:
+            logger.warning("%s could not be read and was NOT scanned (%s)", current, exc)
+            continue
+        yield current, dirs, files  # the caller prunes `dirs`
+        stack += [os.path.join(current, d) for d in reversed(dirs)]
+
+
+def _stays_inside(root: Path, file: Path) -> bool:
+    if not is_link(file):
+        return True
+    target = inside(root, file)
+    if target is None:
+        logger.warning("%s is a link out of the scanned directory and was NOT read", file)
+    return target is not None and not target.is_dir()
+
+
 def _find_files(root: Path, exclude: list[str]) -> dict[str, dict[Path, list[str]]]:
     """{ecosystem: {directory: manifest and lockfile names}}, parents first.
-    Never follows symlinks."""
+    Links to directories are not followed, links to files only within `root`."""
     found: dict[str, dict[Path, list[str]]] = {eco: {} for eco in _MANIFESTS}
     patterns = {
         eco: (*names, *(glob for glob, _ in LOCKFILES[eco])) for eco, names in _MANIFESTS.items()
     }
-    for current, dirs, files in os.walk(root):
+    for current, dirs, files in _walk(root):
         relative = Path(current).relative_to(root).as_posix()
         prefix = "" if relative == "." else relative + "/"
         dirs[:] = sorted(
@@ -106,6 +136,7 @@ def _find_files(root: Path, exclude: list[str]) -> dict[str, dict[Path, list[str
             if eco == "pip" and Path(current).name != "requirements":
                 globs = tuple(g for g in globs if g != "*.txt")
             names = sorted(f for f in files if any(fnmatch(f, g) for g in globs))
+            names = [n for n in names if _stays_inside(root, Path(current) / n)]
             if names:
                 found[eco][Path(current)] = names
     return found
@@ -484,7 +515,7 @@ def _compose_images(project_path: Path) -> list[str]:
         # Path.exists() is NOT permission-safe on Linux: stat() on a child of
         # a search-denied directory raises EACCES (macOS returns False).
         try:
-            if path.exists():
+            if _stays_inside(project_path, path) and path.exists():
                 images.extend(extract_compose_images(path))
         except OSError as exc:
             logger.warning("Could not read %s (%s) — skipping compose-image extraction", path, exc)

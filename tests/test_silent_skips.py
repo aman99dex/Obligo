@@ -53,9 +53,9 @@ def test_requirements_never_leave_the_scanned_directory(scan, tmp_path):
     )
     assert packages == {}
     assert [w.rsplit(": ", 1)[1] for w in warnings] == [
-        "../secret.txt is outside the scanned directory",
+        "../secret.txt is outside the scanned directory and was NOT read",
         "gone.txt does not exist",
-        "https://e.com/r.txt is outside the scanned directory",
+        "https://e.com/r.txt is outside the scanned directory and was NOT read",
     ]
 
 
@@ -197,6 +197,17 @@ YARN_BERRY = '__metadata:\n  version: 8\n\n"secret@npm:^1":\n  version: 1.0.0\n 
         ({"requirements.txt": "--index-url https://pypi.corp/simple\nsecret==1.0\n"}, []),
         ({"requirements.txt": "--extra-index-url=https://pypi.corp/simple\nsecret==1.0\n"}, []),
         ({"requirements.txt": "--extra-index-url https://download.pytorch.org/whl/cpu\ntorch==2.0\n"}, ["torch"]),
+        ({"requirements.txt": "-i https://pypi.tuna.tsinghua.edu.cn/simple\nflask==3\n"}, ["flask"]),
+        # A folder of wheels in the checkout: what is in it is not public.
+        (
+            {"requirements.txt": "flask==3\nacme_secret==1.0\nother-lib==1\n", "wheels/other-lib-1.tar.gz": "",
+             "requirements-dev.txt": "-f ./wheels\n", "wheels/acme_secret-1.0-py3-none-any.whl": ""},
+            ["flask"],
+        ),
+        # A folder that is not there may hold anything.
+        ({"requirements.txt": "-f ./wheels\nsecret==1.0\n"}, []),
+        ({"requirements.txt": "-f ${WHEELS}\nsecret==1.0\n"}, []),
+        ({"requirements.txt": "secret==1.0\n", "requirements-corp.txt": "-i https://pypi.corp/\n"}, []),
         ({"requirements.txt": "secret==1.0\n", "pip.conf": "[global]\nindex-url = https://p.corp/\n"}, []),
         ({"packages.lock.json": NUGET_LOCK, "nuget.config": NUGET_SOURCES + "</configuration>"}, []),
         (
@@ -239,3 +250,10 @@ def test_version_that_is_a_number_and_absurd_nesting(scan):
     packages, warnings, _ = scan({"package-lock.json": lock, "x/package-lock.json": "[" * 200_000})
     assert packages["g"].version == "1"
     assert any("NOT scanned" in w for w in warnings)
+
+
+def test_user_can_declare_a_mirror_public(scan, monkeypatch):
+    files = {"requirements.txt": "-i https://mirror.corp/simple\nflask==3\n"}
+    assert scan(files)[2] == []
+    monkeypatch.setenv("OBLIGO_PUBLIC_HOSTS", "other.corp,mirror.corp")
+    assert scan(files)[2] == ["flask"]

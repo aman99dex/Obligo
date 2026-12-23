@@ -24,6 +24,7 @@ from obligo.core.severity import SEVERITY_STYLE
 from obligo.errors import ObligoError
 from obligo.license_db.loader import find_rule_by_id, load_rules
 from obligo.limitations import KNOWN_LIMITATIONS
+from obligo.paths import inside, is_link
 from obligo.policy import (
     DEFAULT_POLICY_FILENAME,
     Policy,
@@ -161,6 +162,9 @@ def history(limit: int = typer.Option(20, "--limit")):
 
 def _load_context_or_exit(context_path: Path):
     try:
+        if context_path == Path("context.yaml") and is_link(context_path):  # found, not named
+            if inside(Path(), Path(), context_path.name) is None:
+                raise ObligoError(f"{context_path} is a link out of this directory")
         return load_context(context_path)
     except ObligoError as exc:
         console.print(f"[red]{plain(exc)}[/red]")
@@ -286,7 +290,9 @@ def _run_scan_command(
         console.print(f"[red]--fail-on must be one of {'|'.join(_FAIL_ON_CHOICES)}[/red]")
         raise typer.Exit(code=2)
     try:
-        policy = load_policy(policy_path or Path(DEFAULT_POLICY_FILENAME))
+        policy = load_policy(
+            policy_path or Path(DEFAULT_POLICY_FILENAME), trusted=policy_path is not None
+        )
     except ObligoError as exc:
         console.print(f"[red]{plain(exc)}[/red]")
         raise typer.Exit(code=2)

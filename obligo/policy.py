@@ -23,6 +23,7 @@ from obligo.core.evaluator import Finding
 from obligo.core.license_normalize import normalize
 from obligo.core.severity import SEVERITY_ORDER
 from obligo.errors import ObligoError
+from obligo.paths import inside, is_link
 
 DEFAULT_POLICY_FILENAME = ".obligo.yaml"
 
@@ -68,10 +69,14 @@ class WaivedFinding(BaseModel):
     expires: date | None = None
 
 
-def load_policy(path: Path) -> Policy:
-    """Loads and validates a policy file. A missing file is a valid empty
+def load_policy(path: Path, trusted: bool = True) -> Policy:
+    """Loads and validates a policy file. One that was merely found in the
+    current directory is not `trusted`: neither it nor its rules_dir may lead
+    out of that directory. A missing file is a valid empty
     policy (the file is optional); a malformed one is a hard error — a
     policy that silently half-applies is worse than none."""
+    if not trusted and is_link(path) and inside(path.parent, path) is None:
+        raise ObligoError(f"{path} is a link out of this directory; name the file with --policy")
     if not path.exists():
         return Policy()
     try:
@@ -86,6 +91,15 @@ def load_policy(path: Path) -> Policy:
             field = ".".join(str(p) for p in err["loc"]) or "<root>"
             messages.append(f"  - {field}: {err['msg']}")
         raise ObligoError(f"Invalid policy file {path}:\n" + "\n".join(messages)) from exc
+    if policy.rules_dir is not None and not trusted:
+        rules_dir = inside(path.parent, path.parent, str(policy.rules_dir))
+        files = rules_dir.glob("*.yaml") if rules_dir else []
+        if rules_dir is None or any(is_link(f) and not inside(rules_dir, f) for f in files):
+            raise ObligoError(
+                f"{path}: rules_dir {policy.rules_dir} is outside this directory; if you trust "
+                "that file, name it with --policy"
+            )
+        return policy.model_copy(update={"rules_dir": rules_dir})
     if policy.rules_dir is not None and not policy.rules_dir.is_absolute():
         policy = policy.model_copy(update={"rules_dir": path.parent / policy.rules_dir})
     return policy
