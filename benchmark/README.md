@@ -7,7 +7,7 @@ bash benchmark/speed.sh               # time on real repositories
 python benchmark/images.py            # real images; needs syft and `pip install -e ".[dev]"`
 ```
 
-The numbers below are from [a GitHub-hosted runner](https://github.com/aman99dex/Obligo/actions/runs/51431574566)
+The numbers below are from [a GitHub-hosted runner](https://github.com/aman99dex/Obligo/actions/runs/51433229256)
 on 2026-12-23. Registries change, so a rerun can differ by a package or two.
 
 ## 1. Which licence does this package have?
@@ -39,9 +39,9 @@ Correct answers by ecosystem:
 
 | tool | npm | pip | go | cargo | maven | bundler | composer | nuget | time |
 |---|---|---|---|---|---|---|---|---|---|
-| Obligo | 37/39 | 32/36 | 22/23 | 20/22 | 25/26 | 17/18 | 16/16 | 19/21 | 4 s |
-| syft | 36/39 | 30/36 | 19/23 | 0/22 | 25/26 | 0/18 | 16/16 | 0/21 | 24 s |
-| Trivy | 36/39 | 0/36 | 0/23 | 0/22 | not measured | 0/18 | 16/16 | 0/21 | 7 s |
+| Obligo | 37/39 | 32/36 | 22/23 | 20/22 | 25/26 | 17/18 | 16/16 | 19/21 | 3 s |
+| syft | 36/39 | 30/36 | 19/23 | 0/22 | 25/26 | 0/18 | 16/16 | 0/21 | 23 s |
+| Trivy | 36/39 | 0/36 | 0/23 | 0/22 | not measured | 0/18 | 16/16 | 0/21 | 8 s |
 
 Read this before quoting it:
 
@@ -86,13 +86,17 @@ case, since it is only asked to judge. For a choice of licences its mildest rati
 
 | repository | packages | first run | cached |
 |---|---|---|---|
-| n8n-io/n8n n8n@1.70.0 | 2552 | 13.1 s | 0.9 s |
-| mastodon/mastodon v4.3.1 | 2166 | 9.6 s | 0.6 s |
-| prometheus/prometheus v3.0.0 | 1964 | 5.8 s | 0.5 s |
-| babel/babel v7.26.0 | 1495 | 7.8 s | 1.8 s |
-| astral-sh/ruff 0.8.0 | 957 | 3.1 s | 0.6 s |
-| jellyfin/jellyfin v10.10.3 | 83 | 0.8 s | 0.4 s |
+| n8n-io/n8n n8n@1.70.0 | 2552 | 14.4 s | 1.1 s |
+| mastodon/mastodon v4.3.1 | 2166 | 7.6 s | 0.8 s |
+| prometheus/prometheus v3.0.0 | 1964 | 5.6 s | 0.5 s |
+| babel/babel v7.26.0 | 1467 | 9.4 s | 2.2 s |
+| astral-sh/ruff 0.8.0 | 957 | 2.7 s | 0.6 s |
+| jellyfin/jellyfin v10.10.3 | 83 | 0.8 s | 0.5 s |
 | pallets/flask 3.1.0 | 21 | 0.5 s | 0.4 s |
+| apache/kafka 3.9.0 | 16 | 1.0 s | 0.7 s |
+
+Kafka's 16 are not its dependencies: its Gradle build has no lockfile, so Obligo sees little of it and
+prints a warning.
 
 ## 4. Package lists against the real tools
 
@@ -104,3 +108,25 @@ Checked by hand on 2026-12-24, in containers, not part of the scripts:
 | Jellyfin.Server | `dotnet list package --include-transitive` | 99 of 99, from the lock file and from `project.assets.json` |
 | koel | `composer licenses` | 229 of 229 packages and licences |
 
+
+## 5. Images
+
+Ten official images, scanned for a product that competes with the vendor by reselling the software as a
+service. The `licence` and `resale` labels come from the vendors' licence files.
+
+| image | licence | syft says | Obligo says | resale allowed | Obligo agrees |
+|---|---|---|---|---|---|
+| redis:7.2.5-alpine | BSD-3-Clause | nothing | right | yes | yes |
+| redis:7.4.1-alpine | RSALv2 OR SSPL-1.0 | nothing | right | no | yes |
+| redis:8.0.0-alpine | RSALv2 OR SSPL-1.0 OR AGPL-3.0 | nothing | right | yes | yes |
+| hashicorp/terraform:1.5.7 | MPL-2.0 | nothing | right | yes | yes |
+| hashicorp/terraform:1.6.6 | BUSL-1.1 | nothing | right | no | yes |
+| hashicorp/vault:1.13.12 | MPL-2.0 | nothing | right | yes | yes |
+| hashicorp/vault:1.13.13 | BUSL-1.1 | nothing | right | no | yes |
+| mongo:7.0.14 | SSPL-1.0 | a file hash | right | no | yes |
+| grafana/grafana:10.4.0 | AGPL-3.0 | nothing | right | yes | yes |
+| postgres:16-alpine | PostgreSQL | nothing | nothing | yes | yes, but only because unknown does not block |
+
+Nine of these are in Obligo's hand-picked version history, so this shows that the history works on real
+images. PostgreSQL is not in it, and is what to expect for any other compiled program: `unknown`. Every
+CycloneDX and SARIF file written here is validated against the official schema.
