@@ -12,15 +12,23 @@ Each parser returns `LockedPackage`s. Two flags matter downstream:
   happens to share the name would give a wrong licence, and the query would
   leak an internal package name.
 
-The project's own packages (workspace members) are left out entirely.
+The project's own packages (workspace members, local directories) are left out
+entirely. Anything else a parser cannot make sense of is logged as a warning,
+which ends up in the report and fails `--strict`: a line skipped in silence
+would look exactly like a line with nothing wrong.
 """
 
+import codecs
 import json
+import logging
+import os
 import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from fnmatch import fnmatchcase
 from importlib import metadata
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 try:
     import tomllib
@@ -31,7 +39,47 @@ import yaml
 
 from obligo.scanner.registry import npm_license_field, parse_xml, python_license
 
+logger = logging.getLogger(__name__)
+
 _YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+_BOMS = (
+    (codecs.BOM_UTF8, "utf-8-sig"),
+    (codecs.BOM_UTF32_LE, "utf-32"),  # before UTF-16, whose BOM it starts with
+    (codecs.BOM_UTF32_BE, "utf-32"),
+    (codecs.BOM_UTF16_LE, "utf-16"),
+    (codecs.BOM_UTF16_BE, "utf-16"),
+)
+
+
+def read_text(path: Path) -> str:
+    """UTF-8 unless a byte order mark says otherwise. PowerShell's
+    `pip freeze > requirements.txt` writes UTF-16."""
+    data = path.read_bytes()
+    encoding = next((name for bom, name in _BOMS if data.startswith(bom)), "utf-8")
+    text = data.decode(encoding, errors="replace")
+    if "\0" in text:
+        raise ValueError("not a UTF-8 text file")
+    return text
+
+
+def _not_understood(path: Path, lines: list[str]) -> None:
+    if lines:
+        shown = "; ".join(repr(line.strip()[:80]) for line in lines[:3])
+        logger.warning(
+            "%s: %d line(s) not understood, packages in them were NOT scanned: %s",
+            path, len(lines), shown + ("; ..." if len(lines) > 3 else ""),
+        )  # fmt: skip
+
+
+def _config_files(directory: Path, root: Path, *names: str) -> list[Path]:
+    """Files called one of `names` in `directory` and its parents up to `root`."""
+    found = []
+    for folder in (directory, *directory.parents):
+        found += [folder / n for n in names if (folder / n).is_file()]
+        if folder == root:
+            break
+    return found
 
 
 @dataclass
@@ -40,10 +88,17 @@ class LockedPackage:
     version: str | None
     raw_license: str | None = None
     dev: bool = False
-    public: bool = True
+    # Whether it came from the public registry. None: the file does not say,
+    # see private_by_config().
+    public: bool | None = None
     # Names this package depends on, for lockfiles that record the graph but
     # not which packages are dev-only. See mark_dev_only().
     requires: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        # The file may say `"version": 1`.
+        self.name = str(self.name)
+        self.version = None if self.version is None else str(self.version)
 
 
 def _dedupe(packages: Iterable[LockedPackage]) -> list[LockedPackage]:
@@ -52,6 +107,8 @@ def _dedupe(packages: Iterable[LockedPackage]) -> list[LockedPackage]:
     for package in packages:
         first = seen.setdefault((package.name, package.version), package)
         first.dev = first.dev and package.dev
+        if package.public is not None:
+            first.public = package.public and first.public is not False
         first.raw_license = first.raw_license or package.raw_license
         if package is not first:
             first.requires += package.requires
@@ -84,28 +141,37 @@ def mark_dev_only(packages: list[LockedPackage], runtime: set[str], everything: 
 
 # --- npm -------------------------------------------------------------------
 
-_NPM_HOSTS = ("https://registry.npmjs.org/", "https://registry.yarnpkg.com/")
+_NPM_HOSTS = {"registry.npmjs.org", "registry.yarnpkg.com"}
 
 
-def _is_public_npm(resolved: object) -> bool:
-    return not isinstance(resolved, str) or resolved.startswith(_NPM_HOSTS)
+def _host(url: str) -> str:
+    try:
+        return urlsplit(url).hostname or ""
+    except ValueError:
+        return ""
+
+
+def _is_public_npm(resolved: object) -> bool | None:
+    return _host(resolved) in _NPM_HOSTS if isinstance(resolved, str) else None
 
 
 def _parse_package_lock(path: Path) -> list[LockedPackage]:
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(read_text(path))
     packages = []
     if isinstance(data.get("packages"), dict):  # lockfileVersion 2/3
         for entry_path, info in data["packages"].items():
             # "" is the project, "packages/foo" a workspace member, and a
             # link points at one of those.
-            if "node_modules/" not in entry_path or not isinstance(info, dict) or info.get("link"):
+            if "node_modules/" not in entry_path or info.get("link"):
                 continue
             packages.append(
                 LockedPackage(
                     info.get("name") or entry_path.rsplit("node_modules/", 1)[-1],
                     info.get("version"),
                     npm_license_field(info),  # npm copies it from the manifest
-                    dev=bool(info.get("dev") or info.get("devOptional")),
+                    # "devOptional" is a dev dependency AND an optional one
+                    # of something shipped, so it is shipped.
+                    dev=bool(info.get("dev")),
                     public=_is_public_npm(info.get("resolved")),
                 )
             )
@@ -113,8 +179,6 @@ def _parse_package_lock(path: Path) -> list[LockedPackage]:
         stack = [data.get("dependencies") or {}]
         while stack:
             for name, info in stack.pop().items():
-                if not isinstance(info, dict):
-                    continue
                 version = str(info.get("version") or "")
                 if version.startswith("npm:"):  # alias: npm:real-name@1.2.3
                     name, _, version = version[4:].rpartition("@")
@@ -123,7 +187,7 @@ def _parse_package_lock(path: Path) -> list[LockedPackage]:
                         name,
                         version or None,
                         dev=bool(info.get("dev")),
-                        public=_is_public_npm(info.get("resolved")) and ":" not in version,
+                        public=False if ":" in version else _is_public_npm(info.get("resolved")),
                     )
                 )
                 stack.append(info.get("dependencies") or {})
@@ -152,8 +216,13 @@ def _parse_yarn_lock(path: Path) -> list[LockedPackage]:
     fields: dict[str, str] = {}
     requires: list[str] = []
 
+    strange = []
+
     def flush() -> None:
-        if "version" not in fields or spec == "__metadata":
+        if spec in ("", "__metadata"):
+            return
+        if "version" not in fields:
+            strange.append(spec)
             return
         version = fields["version"]
         name, source = _split_npm_spec(fields.get("resolution") or spec)
@@ -165,12 +234,12 @@ def _parse_yarn_lock(path: Path) -> list[LockedPackage]:
             source = source.replace("%3A", ":")
         elif "resolution" not in fields and source.startswith("npm:") and "@" in source[4:]:
             name = _split_npm_spec(source[4:])[0]  # classic alias
-        public = _is_public_npm(fields.get("resolved")) and (
-            "resolution" not in fields or source.startswith("npm:")
-        )
+        public = _is_public_npm(fields.get("resolved"))
+        if "resolution" in fields and (not source.startswith("npm:") or "__archiveUrl" in source):
+            public = False
         packages.append(LockedPackage(name, version, public=public, requires=tuple(requires)))
 
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in read_text(path).splitlines():
         if line and line[0] not in " #" and line.rstrip().endswith(":"):
             flush()
             spec = line.rstrip()[:-1].split(",")[0].strip().strip('"')
@@ -183,19 +252,19 @@ def _parse_yarn_lock(path: Path) -> list[LockedPackage]:
             if match := _YARN_DEPENDENCY_RE.match(line):
                 requires.append(real_npm_name(match.group(1), match.group(2)))
     flush()
+    _not_understood(path, strange)
     return _dedupe(packages)
 
 
 def _parse_pnpm_lock(path: Path) -> list[LockedPackage]:
     data: dict = {}
-    with path.open(encoding="utf-8") as handle:
-        # pnpm 10+ writes a second YAML document for its own config packages.
-        for document in yaml.load_all(handle, Loader=_YAML_LOADER):
-            for key, value in (document or {}).items():
-                if isinstance(value, dict) and isinstance(data.get(key), dict):
-                    data[key] = {**data[key], **value}
-                else:
-                    data[key] = value
+    # pnpm 10+ writes a second YAML document for its own config packages.
+    for document in yaml.load_all(read_text(path), Loader=_YAML_LOADER):
+        for key, value in (document or {}).items():
+            if isinstance(value, dict) and isinstance(data.get(key), dict):
+                data[key] = {**data[key], **value}
+            else:
+                data[key] = value
     entries = data.get("packages") or {}
     snapshots = data.get("snapshots") or entries  # v9 split the graph out
 
@@ -221,23 +290,34 @@ def _parse_pnpm_lock(path: Path) -> list[LockedPackage]:
     shipped_ids = {key.lstrip("/").split("(", 1)[0] for key in shipped}
 
     packages = []
+    strange = []
     for key, info in entries.items():
         # v5 "/@scope/pkg/1.2.3", v6 "/@scope/pkg@1.2.3(peer@x)", v9 without "/"
         entry = key.lstrip("/").split("(", 1)[0]
         name, version = _split_npm_spec(entry)
         if not version:
             name, _, version = entry.partition("_")[0].rpartition("/")
-        if not name or not version or version.startswith(("file:", "link:")):
+        info = info or {}
+        resolution = info.get("resolution") or {}
+        if resolution.get("type") == "directory" or version.startswith("link:"):
+            continue  # code of this repository
+        # Git and tarball packages have an address for a key and say their
+        # name inside.
+        name, version = info.get("name") or name, info.get("version") or version
+        if not name or not version:
+            strange.append(key)
             continue
-        resolution = (info or {}).get("resolution") or {}
         packages.append(
             LockedPackage(
                 name,
                 version,
                 dev=bool(shipped_ids) and entry not in shipped_ids,
-                public=_is_public_npm(resolution.get("tarball")) and "//" not in version,
+                public=False
+                if "repo" in resolution or ":" in entry
+                else _is_public_npm(resolution.get("tarball")),
             )
         )
+    _not_understood(path, strange)
     return _dedupe(packages)
 
 
@@ -246,6 +326,11 @@ def read_node_modules(project: Path) -> list[LockedPackage]:
     are skipped: pnpm's lead to a real copy under .pnpm, npm's to workspace
     members."""
     packages = []
+    try:  # npm keeps the lockfile of what it installed here
+        installed = _parse_package_lock(project / "node_modules" / ".package-lock.json")
+    except (OSError, ValueError, AttributeError):
+        installed = []
+    public = {(p.name, p.version): p.public for p in installed}
     stack = [project / "node_modules"]
     while stack:
         try:
@@ -264,11 +349,11 @@ def read_node_modules(project: Path) -> list[LockedPackage]:
                 except (OSError, ValueError):
                     continue
                 if isinstance(manifest, dict) and manifest.get("name") and manifest.get("version"):
-                    packages.append(
-                        LockedPackage(
-                            manifest["name"], str(manifest["version"]), npm_license_field(manifest)
-                        )
+                    package = LockedPackage(
+                        manifest["name"], manifest["version"], npm_license_field(manifest)
                     )
+                    package.public = public.get((package.name, package.version))
+                    packages.append(package)
     return _dedupe(packages)
 
 
@@ -278,11 +363,11 @@ def read_node_modules(project: Path) -> list[LockedPackage]:
 def _parse_poetry_lock(path: Path) -> list[LockedPackage]:
     """poetry.lock and pdm.lock."""
     packages = []
-    for entry in tomllib.loads(path.read_text(encoding="utf-8")).get("package") or []:
+    for entry in tomllib.loads(read_text(path)).get("package") or []:
         if not entry.get("name"):
             continue
-        source = entry.get("source") or {}
-        if source.get("type") == "directory":
+        source = entry.get("source") or {}  # Poetry
+        if source.get("type") == "directory" or "path" in entry:
             continue
         groups = set(entry.get("groups") or ())
         packages.append(
@@ -292,14 +377,25 @@ def _parse_poetry_lock(path: Path) -> list[LockedPackage]:
                 dev=entry.get("category") == "dev"
                 or bool(groups)
                 and not groups & {"main", "default"},
-                public=not source or source.get("type") == "pypi",
+                # Poetry records every source but PyPI. PDM records git and
+                # URL packages here, but not which index a name came from.
+                public=False
+                if any(key in entry for key in ("git", "hg", "svn", "bzr", "url"))
+                else None
+                if path.name == "pdm.lock"
+                else not source or source.get("type") == "pypi",
             )
         )
     return _dedupe(packages)
 
 
+def _is_public_uv(source: dict | None) -> bool | None:
+    """{registry = "https://pypi.org/simple"}, {git = "..."}, {url = "..."}"""
+    return _host(str(source.get("registry"))) in _PYPI_HOSTS if source else None
+
+
 def _parse_uv_lock(path: Path) -> list[LockedPackage]:
-    entries = tomllib.loads(path.read_text(encoding="utf-8")).get("package") or []
+    entries = tomllib.loads(read_text(path)).get("package") or []
     local_kinds = ("editable", "virtual", "directory", "path")
 
     def is_local(entry: dict) -> bool:
@@ -316,7 +412,7 @@ def _parse_uv_lock(path: Path) -> list[LockedPackage]:
             entry["name"],
             entry.get("version"),
             dev=entry["name"] not in shipped,
-            public="pypi.org" in (entry.get("source") or {}).get("registry", "pypi.org"),
+            public=_is_public_uv(entry.get("source")),
         )
         for entry in entries
         if not is_local(entry)
@@ -324,35 +420,141 @@ def _parse_uv_lock(path: Path) -> list[LockedPackage]:
 
 
 def _parse_pipfile_lock(path: Path) -> list[LockedPackage]:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    return _dedupe(
-        LockedPackage(name, info["version"].lstrip("="), dev=section == "develop")
-        for section in ("default", "develop")
-        for name, info in (data.get(section) or {}).items()
-        if isinstance(info.get("version"), str)
-    )
-
-
-_REQUIREMENT_RE = re.compile(
-    r"^\s*([A-Za-z0-9][\w.-]*)\s*(?:\[[^\]]*\])?\s*(?:===?\s*([^\s;#,*]+)\s*(?:$|[;#\\]|--|\s))?"
-)
-_DEV_FILE_RE = re.compile(r"dev|test|lint|doc|build|ci|typing", re.I)
-
-
-def _parse_requirements_txt(path: Path) -> list[LockedPackage]:
-    """Exact pins keep their version. Anything looser is reported without one
-    (so it surfaces as unknown) rather than silently dropped."""
+    data = json.loads(read_text(path))
+    sources = (data.get("_meta") or {}).get("sources") or []
+    is_public = {s.get("name"): _host(str(s.get("url"))) in _PYPI_HOSTS for s in sources}
     packages = []
-    for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
-        if line.lstrip().startswith(("#", "-", "--")) or "://" in line.split("#", 1)[0]:
-            continue
-        if match := _REQUIREMENT_RE.match(line):
+    for section in ("default", "develop"):
+        for name, info in (data.get(section) or {}).items():
+            if info.get("path") and info.get("editable"):
+                continue  # code of this repository
+            version = info.get("version")
+            # Without an "index" any of the sources may have been used.
+            public = is_public.get(info.get("index"), all(is_public.values()))
             packages.append(
                 LockedPackage(
-                    match.group(1), match.group(2), dev=bool(_DEV_FILE_RE.search(path.stem))
+                    name,
+                    version.lstrip("=") if isinstance(version, str) else None,
+                    dev=section == "develop",
+                    public=public and version is not None,
                 )
             )
     return _dedupe(packages)
+
+
+_REQUIREMENT_RE = re.compile(
+    r"([A-Za-z0-9](?:[\w.-]*[A-Za-z0-9])?)\s*(?:\[[^\]]*\])?\s*(?=$|[=<>!~;@(])(.*)"
+)
+_PIN_RE = re.compile(r"\(?\s*===?\s*([^\s;,*)]+)\s*\)?\s*(?:;|$)")
+_PATH_RE = re.compile(r"\.{1,2}(?:[/\\]|$)|/|[A-Za-z]:\\|\S+\.(?:whl|zip|tar\.gz)$")
+_ARCHIVE_RE = re.compile(r"([A-Za-z0-9][\w.]*?)-(\d[^-]*)(?:-.*\.whl|\.tar\.\w+|\.tgz|\.zip)$")
+_DEV_WORDS = {
+    "dev", "develop", "development", "test", "tests", "testing", "lint", "linting", "doc", "docs",
+    "build", "ci", "typing", "mypy",
+}  # fmt: skip
+_PYPI_HOSTS = {"pypi.org", "pypi.python.org", "files.pythonhosted.org", "download.pytorch.org"}
+_INDEX_OPTIONS = ("-i", "--index-url", "--extra-index-url", "-f", "--find-links")
+# Options that change how pip installs, not what.
+_OTHER_OPTIONS = (
+    "--no-index", "--no-binary", "--only-binary", "--prefer-binary", "--pre", "--trusted-host",
+    "--require-hashes", "--use-feature", "--hash", "--config-settings", "--global-option",
+    "--install-option",
+)  # fmt: skip
+
+
+def _is_dev_file(path: Path) -> bool:
+    """Whole words only: requirements-docker.txt is not about documentation."""
+    return bool(_DEV_WORDS & set(re.split(r"[-_. ]", path.stem.lower())))
+
+
+def _option(line: str) -> tuple[str, str]:
+    """ "-rbase.txt", "-r base.txt", "--requirement=base.txt" -> (option, value)."""
+    if not line.startswith("--"):
+        return line[:2], line[2:].strip()
+    option, _, value = line.replace("=", " ", 1).partition(" ")
+    return option, value.strip()
+
+
+def _direct_reference(target: str, name: str | None = None) -> LockedPackage | None:
+    """A git, archive or local requirement. None for a directory, which is
+    code of this repository."""
+    address, _, fragment = target.partition("#")
+    path = unquote(urlsplit(address).path if "://" in address else address)
+    file_name = path.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+    archive = _ARCHIVE_RE.match(file_name)
+    egg = re.search(r"\begg=([\w.-]+)", fragment)
+    if "://" not in address and not archive:
+        return None
+    if archive and not address.startswith("git+"):
+        return LockedPackage(name or archive.group(1), archive.group(2), public=False)
+    repository = re.sub(r"(\.git)?(@.*)?$", "", file_name)
+    return LockedPackage(name or (egg and egg.group(1)) or repository, None, public=False)
+
+
+def _parse_requirements_txt(path: Path, root: Path | None = None) -> list[LockedPackage]:
+    """Exact pins keep their version. Anything looser is reported without one
+    (so it surfaces as unknown) rather than silently dropped. `-r` and `-c`
+    files are followed, but never out of `root`: the checkout is untrusted."""
+    packages: list[LockedPackage] = []
+    pins: dict[str, str | None] = {}
+    seen: set[Path] = set()
+    root = (root or path.parent).resolve()
+
+    def read(file: Path, constraints: bool) -> None:
+        if file.resolve() in seen:
+            return
+        seen.add(file.resolve())
+        strange = []
+        for raw_line in re.sub(r"\\\r?\n", " ", read_text(file)).splitlines():
+            line = re.sub(r"(^|\s)#.*$", "", raw_line).strip()
+            # What follows a requirement on its line are options such as --hash.
+            requirement = re.split(r"\s--?[a-z]", line, maxsplit=1)[0].strip()
+            if not line:
+                continue
+            if line.startswith("-"):
+                option, value = _option(line)
+                if option in ("-r", "--requirement", "-c", "--constraint"):
+                    target = file.parent / value
+                    if "://" in value or not target.resolve().is_relative_to(root):
+                        logger.warning("%s: %s is outside the scanned directory", file, value)
+                    elif not target.is_file():
+                        logger.warning("%s: %s does not exist", file, value)
+                    else:
+                        read(target, constraints or option in ("-c", "--constraint"))
+                elif option in ("-e", "--editable"):
+                    if package := _direct_reference(value.split(";", 1)[0].strip()):
+                        packages.append(package)
+                elif option not in (*_INDEX_OPTIONS, *_OTHER_OPTIONS):
+                    strange.append(raw_line)
+            elif match := _REQUIREMENT_RE.fullmatch(requirement):
+                name, rest = match.groups()
+                if rest.startswith("@"):
+                    target = rest[1:].split(" ;", 1)[0].strip()
+                    package = _direct_reference(target, name)
+                    if package and not constraints:
+                        packages.append(package)
+                    continue
+                pin = _PIN_RE.match(rest)
+                if constraints:
+                    pins[_python_key(name)] = pin and pin.group(1)
+                else:
+                    packages.append(LockedPackage(name, pin and pin.group(1)))
+            elif "://" in line or _PATH_RE.match(requirement):
+                if package := _direct_reference(requirement.split(" ;", 1)[0].strip()):
+                    packages.append(package)
+            else:
+                strange.append(raw_line)
+        _not_understood(file, strange)
+
+    read(path, constraints=False)
+    for package in packages:
+        package.dev = _is_dev_file(path)
+        package.version = package.version or pins.get(_python_key(package.name))
+    return _dedupe(packages)
+
+
+def _python_key(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
 
 
 def read_venv(project: Path) -> list[LockedPackage]:
@@ -375,7 +577,11 @@ def read_venv(project: Path) -> list[LockedPackage]:
                         "license": meta.get("License"),
                     }
                 )
-                packages.append(LockedPackage(meta["Name"], meta.get("Version"), raw))
+                # Written for git, URL and local installs (PEP 610).
+                public = False if dist.read_text("direct_url.json") else None
+                packages.append(
+                    LockedPackage(meta["Name"], meta.get("Version"), raw, public=public)
+                )
         if packages:
             break
     return _dedupe(packages)
@@ -387,13 +593,25 @@ _GO_REQUIRE_RE = re.compile(r"^\s*(?:require\s+)?([^\s()]+)\s+(v\d\S*)")
 _GO_REPLACE_RE = re.compile(r"^\s*(?:replace\s+)?(\S+)(?:\s+(v\S+))?\s+=>\s+(\S+)(?:\s+(v\S+))?")
 
 
+def _is_goprivate(module: str) -> bool:
+    """go.mod does not say which modules are private; only the environment
+    variables Go itself uses for that do."""
+    for variable in ("GOPRIVATE", "GONOPROXY"):
+        for pattern in filter(None, os.environ.get(variable, "").split(",")):
+            prefix = "/".join(module.split("/")[: pattern.count("/") + 1])
+            if fnmatchcase(prefix, pattern):
+                return True
+    return False
+
+
 def _parse_go_mod(path: Path) -> list[LockedPackage]:
     """go.mod lists the full pruned module graph since Go 1.17."""
     required: list[tuple[str, str]] = []
     replaced: dict[tuple[str, str | None], tuple[str, str | None]] = {}
     block = ""
-    for raw_line in path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.split("//", 1)[0].rstrip()
+    strange = []
+    for raw_line in read_text(path).splitlines():
+        line = raw_line.split("//", 1)[0].replace('"', "").rstrip()
         if opening := re.match(r"^(\w+)\s*\($", line):
             block = opening.group(1)
         elif line.strip() == ")":
@@ -401,16 +619,21 @@ def _parse_go_mod(path: Path) -> list[LockedPackage]:
         elif "=>" in line and (block == "replace" or line.startswith("replace ")):
             if m := _GO_REPLACE_RE.match(line):
                 replaced[m.group(1), m.group(2)] = (m.group(3), m.group(4))
+            else:
+                strange.append(line)
         elif block == "require" or line.startswith("require "):
             if m := _GO_REQUIRE_RE.match(line):
                 required.append((m.group(1), m.group(2)))
+            elif line.strip():
+                strange.append(line)
+    _not_understood(path, strange)
     packages = []
     for name, version in required:
         target = replaced.get((name, version)) or replaced.get((name, None))
         if target is None:
-            packages.append(LockedPackage(name, version))
+            packages.append(LockedPackage(name, version, public=not _is_goprivate(name)))
         elif target[1]:  # "=> ./local/dir" has no version and is project code
-            packages.append(LockedPackage(*target))
+            packages.append(LockedPackage(*target, public=not _is_goprivate(target[0])))
     return _dedupe(packages)
 
 
@@ -423,27 +646,33 @@ def _parse_cargo_lock(path: Path) -> list[LockedPackage]:
             # "name", "name version" or "name version (source)"
             requires=tuple(dep.split()[0] for dep in entry.get("dependencies") or []),
         )
-        for entry in tomllib.loads(path.read_text(encoding="utf-8")).get("package") or []
+        for entry in tomllib.loads(read_text(path)).get("package") or []
         if entry.get("name") and entry.get("source")  # no source: workspace member
     )
 
 
+_RUBYGEMS_HOSTS = {"rubygems.org", "index.rubygems.org"}
+_GEM_SECTIONS = ("GEM", "GIT", "PLUGIN SOURCE")  # PATH is code of this repository
 _GEM_RE = re.compile(r"^ {4}([^\s(]+) \(([^)-]+)(?:-[^)]+)?\)$")  # "1.16.0-x86_64-linux"
 
 
 def _parse_gemfile_lock(path: Path) -> list[LockedPackage]:
     packages = []
-    section, remote = "", ""
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    strange = []
+    section, public = "", True
+    for line in read_text(path).splitlines():
         if line and not line.startswith(" "):
-            section, remote = line.strip(), ""
+            section, public = line.strip(), line.strip() == "GEM"
         elif line.startswith("  remote:"):
-            remote = line.split(":", 1)[1].strip()
-        elif section in ("GEM", "GIT") and (match := _GEM_RE.match(line)):
-            public = section == "GEM" and (not remote or "rubygems.org" in remote)
+            # One GEM section can list several servers for the same gems.
+            public = public and _host(line.split(":", 1)[1].strip()) in _RUBYGEMS_HOSTS
+        elif section in _GEM_SECTIONS and (match := _GEM_RE.match(line)):
             packages.append(LockedPackage(match.group(1), match.group(2), public=public))
-        elif section in ("GEM", "GIT") and packages and re.match(r"^ {6}\S", line):
+        elif section in _GEM_SECTIONS and packages and re.match(r"^ {6}\S", line):
             packages[-1].requires += (line.split()[0],)
+        elif section in _GEM_SECTIONS and re.match(r"^ {4}\S", line):
+            strange.append(line)
+    _not_understood(path, strange)
     return _dedupe(packages)
 
 
@@ -456,7 +685,7 @@ def parse_gemfile(path: Path) -> tuple[set[str], set[str]] | None:
     runtime: set[str] = set()
     everything: set[str] = set()
     blocks: list[set[str]] = []  # group names per open block, empty for others
-    for raw_line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+    for raw_line in read_text(path).splitlines():
         line = raw_line.split(" #", 1)[0].strip()
         if re.match(r"(gemspec|eval_gemfile)\b", line):
             return None
@@ -477,7 +706,7 @@ def parse_gemfile(path: Path) -> tuple[set[str], set[str]] | None:
 
 
 def _parse_composer_lock(path: Path) -> list[LockedPackage]:
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(read_text(path))
     packages = []
     for section in ("packages", "packages-dev"):
         for entry in data.get(section) or []:
@@ -496,8 +725,11 @@ def _parse_composer_lock(path: Path) -> list[LockedPackage]:
     return _dedupe(packages)
 
 
+_NUGET_HOSTS = {"api.nuget.org", "www.nuget.org", "nuget.org"}
+
+
 def _parse_nuget_lock(path: Path) -> list[LockedPackage]:
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(read_text(path))
     return _dedupe(
         LockedPackage(name, info.get("resolved"))
         for framework in (data.get("dependencies") or {}).values()
@@ -511,21 +743,24 @@ def _parse_csproj(path: Path) -> list[LockedPackage]:
     nearest Directory.Packages.props. Transitive packages need a
     packages.lock.json."""
     central: dict[str, str] = {}
-    for parent in path.resolve().parents:
-        props = parent / "Directory.Packages.props"
-        if props.is_file():
-            for item in parse_xml(props.read_bytes()).iter("PackageVersion"):
-                central[(item.get("Include") or "").lower()] = item.get("Version") or ""
-            break
-    packages = []
-    for item in parse_xml(path.read_bytes()).iter("PackageReference"):
-        name = item.get("Include")
-        if not name:
+    references = list(parse_xml(path.read_bytes()).iter("PackageReference"))
+    # MSBuild imports the nearest file of each name.
+    for shared in ("Directory.Packages.props", "Directory.Build.props", "Directory.Build.targets"):
+        file = next((p / shared for p in path.resolve().parents if (p / shared).is_file()), None)
+        if file is None:
             continue
-        version = item.get("Version") or item.findtext("Version") or central.get(name.lower())
+        tree = parse_xml(file.read_bytes())
+        references += [*tree.iter("PackageReference"), *tree.iter("GlobalPackageReference")]
+        for item in tree.iter("PackageVersion"):
+            central[(item.get("Include") or "").lower()] = item.get("Version") or ""
+    packages = []
+    for item in references:
         private = item.get("PrivateAssets") or item.findtext("PrivateAssets") or ""
-        exact = version if version and re.fullmatch(r"\d[\w.+-]*", version) else None
-        packages.append(LockedPackage(name, exact, dev=private.lower() == "all"))
+        is_tool = private.lower() == "all" or item.tag == "GlobalPackageReference"
+        for name in filter(None, (item.get("Include") or "").replace(" ", "").split(";")):
+            version = item.get("Version") or item.findtext("Version") or central.get(name.lower())
+            exact = version if version and re.fullmatch(r"\d[\w.+-]*", version) else None
+            packages.append(LockedPackage(name, exact, dev=is_tool))
     return _dedupe(packages)
 
 
@@ -533,8 +768,11 @@ def read_nuget_assets(project: Path) -> list[LockedPackage]:
     """The resolved graph `dotnet restore` leaves in obj/."""
     try:
         data = json.loads((project / "obj" / "project.assets.json").read_text(encoding="utf-8"))
+        restore = (data.get("project") or {}).get("restore") or {}
+        sources = {_host(url) for url in restore.get("sources") or {}}
+        public = sources <= _NUGET_HOSTS if sources else None
         return [
-            LockedPackage(*key.split("/", 1))
+            LockedPackage(*key.split("/", 1), public=public)
             for key, info in (data.get("libraries") or {}).items()
             if info.get("type") == "package" and "/" in key
         ]
@@ -555,13 +793,106 @@ def _parse_packages_config(path: Path) -> list[LockedPackage]:
 def _parse_gradle_lockfile(path: Path) -> list[LockedPackage]:
     """`group:artifact:version=compileClasspath,testRuntimeClasspath`"""
     packages = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    strange: list[str] = []
+    for line in read_text(path).splitlines():
         coordinates, _, configurations = line.partition("=")
         parts = coordinates.strip().split(":")
-        if len(parts) == 3 and not line.startswith("#"):
+        if not line.strip() or line.startswith(("#", "empty=")):
+            continue
+        if len(parts) != 3:
+            strange.append(line)
+        else:
             test_only = all("test" in c.lower() for c in configurations.split(","))
             packages.append(LockedPackage(f"{parts[0]}:{parts[1]}", parts[2], dev=test_only))
+    _not_understood(path, strange)
     return _dedupe(packages)
+
+
+# --- Private registries named in configuration files -------------------------
+
+
+def private_by_config(eco: str, directory: Path, root: Path) -> Callable[[str], bool]:
+    """Whether a package name may belong to a private registry, for lockfiles
+    that do not say where a package came from. Only configuration inside the
+    scanned tree counts; ~/.npmrc or a proxy set up elsewhere is invisible."""
+    if eco == "npm":
+        return _private_npm(directory, root)
+    if eco == "pip":
+        private = any(_host(url) not in _PYPI_HOSTS for url in _python_indexes(directory, root))
+        return lambda name: private
+    if eco == "nuget":
+        return _private_nuget(directory, root)
+    return lambda name: False
+
+
+def _private_npm(directory: Path, root: Path) -> Callable[[str], bool]:
+    servers: dict[str, str] = {}  # scope ("" for everything else) -> URL, nearest file wins
+    setting = re.compile(r"""^\s*"?(?:(@[^:\s"]+):)?registry"?\s*[= ]\s*"?([^"\s]+)""", re.M)
+    for file in reversed(_config_files(directory, root, ".npmrc", ".yarnrc")):
+        for scope, url in setting.findall(read_text(file)):
+            servers[scope] = url
+    for file in reversed(_config_files(directory, root, ".yarnrc.yml")):
+        data = yaml.load(read_text(file), Loader=_YAML_LOADER) or {}
+        scopes = {f"@{name}": info or {} for name, info in (data.get("npmScopes") or {}).items()}
+        for scope, info in {"": data, **scopes}.items():
+            if info.get("npmRegistryServer"):
+                servers[scope] = str(info["npmRegistryServer"])
+
+    def is_private(name: str) -> bool:
+        scope = name.split("/", 1)[0] if name.startswith("@") else ""
+        url = servers.get(scope) or servers.get("")
+        return url is not None and _host(url) not in _NPM_HOSTS
+
+    return is_private
+
+
+def _python_indexes(directory: Path, root: Path) -> list[str]:
+    urls = []
+    folders = [directory, directory.parent, directory / "requirements"]
+    options = re.compile(r"^\s*(?:-i|--(?:extra-)?index-url|-f|--find-links)[ =]\s*(\S+)", re.M)
+    for folder in folders if directory != root else folders[::2]:
+        for file in folder.glob("*requirements*.txt" if folder.name != "requirements" else "*.txt"):
+            urls += options.findall(read_text(file))
+    settings = re.compile(r"^\s*(?:(?:extra-)?index-url|find-links)\s*=\s*(.+(?:\n\s+\S.*)*)", re.M)
+    for file in _config_files(directory, root, "pip.conf", "pip.ini"):
+        urls += " ".join(settings.findall(read_text(file))).split()
+    for file in _config_files(directory, root, "pyproject.toml", "uv.toml"):
+        data = tomllib.loads(read_text(file))
+        tool = data.get("tool") or {}
+        uv = data if file.name == "uv.toml" else tool.get("uv") or {}
+        urls += [str(i.get("url")) for i in uv.get("index") or []]
+        urls += [str(i.get("url")) for i in (tool.get("pdm") or {}).get("source") or []]
+        for section in (uv, uv.get("pip") or {}):
+            urls += filter(None, [section.get("index-url"), *section.get("extra-index-url", [])])
+    return urls
+
+
+def _private_nuget(directory: Path, root: Path) -> Callable[[str], bool]:
+    private_sources: set[str] = set()
+    mapping: list[tuple[str, str]] = []  # (pattern, source name)
+    for file in _config_files(directory, root, "nuget.config", "NuGet.config", "NuGet.Config"):
+        tree = parse_xml(file.read_bytes())
+        for item in tree.findall("./packageSources/add"):
+            if _host(item.get("value") or "") not in _NUGET_HOSTS:
+                private_sources.add((item.get("key") or "").lower())
+        for source in tree.findall("./packageSourceMapping/packageSource"):
+            for pattern in source.findall("package"):
+                entry = (pattern.get("pattern") or "").lower(), (source.get("key") or "").lower()
+                mapping.append(entry)
+
+    def is_private(name: str) -> bool:
+        matches = [
+            (len(pattern), source)
+            for pattern, source in mapping
+            if name.lower() == pattern
+            or (pattern.endswith("*") and name.lower().startswith(pattern[:-1]))
+        ]
+        if not matches:
+            return bool(private_sources)
+        longest = max(matches)[0]
+        return any(source in private_sources for size, source in matches if size == longest)
+
+    return is_private
 
 
 # --- Dispatch ---------------------------------------------------------------
@@ -582,7 +913,8 @@ LOCKFILES: dict[str, tuple[tuple[str, Parser], ...]] = {
         ("poetry.lock", _parse_poetry_lock),
         ("pdm.lock", _parse_poetry_lock),
         ("Pipfile.lock", _parse_pipfile_lock),
-        ("requirements*.txt", _parse_requirements_txt),
+        ("*requirements*.txt", _parse_requirements_txt),
+        ("*.txt", _parse_requirements_txt),  # only in a directory called requirements/
     ),
     "go": (("go.mod", _parse_go_mod),),
     "cargo": (("Cargo.lock", _parse_cargo_lock),),
@@ -590,7 +922,7 @@ LOCKFILES: dict[str, tuple[tuple[str, Parser], ...]] = {
     "composer": (("composer.lock", _parse_composer_lock),),
     "nuget": (
         ("packages.lock.json", _parse_nuget_lock),
-        ("*.csproj", _parse_csproj),
+        ("*.[cfv][sb]proj", _parse_csproj),
         ("packages.config", _parse_packages_config),
     ),
     # pom.xml needs its parents to mean anything: see maven.resolve_pom.

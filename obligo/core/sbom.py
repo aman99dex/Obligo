@@ -26,10 +26,13 @@ class Package(BaseModel):
     path: str | None = None
     # Needed only to build or test the project, so never shipped to anyone.
     dev: bool = False
+    # From git or a private registry: the name is never sent to a public one.
+    private: bool = False
     # Go only: the main module of the binary this module was compiled into.
     main_module: str | None = None
-    # Belongs to a program someone else published, not to the user's own.
-    third_party_program: bool = False
+    # A program of its own (True) or a library in the user's program (False).
+    # None: decided by the ecosystem, see evaluator._violations().
+    standalone: bool | None = None
 
 
 class SBOM(BaseModel):

@@ -20,6 +20,7 @@ import tempfile
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from fnmatch import fnmatch
+from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 
@@ -38,8 +39,11 @@ from obligo.scanner.lockfiles import (
     INSTALLED_SOURCE,
     LOCKFILES,
     LockedPackage,
+    _parse_requirements_txt,
     mark_dev_only,
     parse_gemfile,
+    private_by_config,
+    read_text,
     real_npm_name,
 )
 from obligo.scanner.maven import parse_pom, resolve_pom
@@ -56,12 +60,19 @@ _IGNORED_DIRS = {
 # it (no lockfile, nothing installed) is reported, never ignored.
 _MANIFESTS = {
     "npm": ("package.json",),
-    "pip": ("pyproject.toml", "setup.py", "requirements*.txt", "Pipfile"),
+    "pip": (
+        "pyproject.toml",
+        "setup.py",
+        "setup.cfg",
+        "*requirements*.txt",
+        "requirements*.in",
+        "Pipfile",
+    ),
     "go": ("go.mod",),
     "cargo": ("Cargo.toml",),
     "bundler": ("Gemfile",),
     "composer": ("composer.json",),
-    "nuget": ("*.csproj", "packages.config"),
+    "nuget": ("*.[cfv][sb]proj", "packages.config"),
     "maven": ("pom.xml", "build.gradle", "build.gradle.kts"),
 }
 # These record who depends on whom, but not what is only a dev dependency.
@@ -92,6 +103,8 @@ def _find_files(root: Path, exclude: list[str]) -> dict[str, dict[Path, list[str
             if d not in _IGNORED_DIRS and not any(fnmatch(prefix + d, pat) for pat in exclude)
         )
         for eco, globs in patterns.items():
+            if eco == "pip" and Path(current).name != "requirements":
+                globs = tuple(g for g in globs if g != "*.txt")
             names = sorted(f for f in files if any(fnmatch(f, g) for g in globs))
             if names:
                 found[eco][Path(current)] = names
@@ -226,7 +239,7 @@ _LOCAL_SPECS = ("workspace:", "file:", "link:", "portal:")
 def _declared(eco: str, directory: Path, names: list[str]) -> _Declared:
     try:
         if eco == "npm" and "package.json" in names:
-            data = json.loads((directory / "package.json").read_text(encoding="utf-8-sig"))
+            data = json.loads(read_text(directory / "package.json"))
 
             def npm_section(*sections: str, skip: tuple[str, ...] = _LOCAL_SPECS) -> set[str]:
                 return {
@@ -250,7 +263,7 @@ def _declared(eco: str, directory: Path, names: list[str]) -> _Declared:
                 runtime,
             )
         if eco == "cargo" and "Cargo.toml" in names:
-            data = tomllib.loads((directory / "Cargo.toml").read_text(encoding="utf-8"))
+            data = tomllib.loads(read_text(directory / "Cargo.toml"))
             tables = [data, *(data.get("target") or {}).values()]
 
             def cargo_section(*sections: str) -> set[str]:
@@ -272,7 +285,7 @@ def _declared(eco: str, directory: Path, names: list[str]) -> _Declared:
             gems = parse_gemfile(directory / "Gemfile")
             return _Declared(None, gems[1], gems[0]) if gems else _Declared()
         if eco == "pip" and "pyproject.toml" in names and "setup.py" not in names:
-            data = tomllib.loads((directory / "pyproject.toml").read_text(encoding="utf-8"))
+            data = tomllib.loads(read_text(directory / "pyproject.toml"))
             project = data.get("project") or {}
             poetry = (data.get("tool") or {}).get("poetry") or {}
             deps = {
@@ -281,11 +294,11 @@ def _declared(eco: str, directory: Path, names: list[str]) -> _Declared:
             } | (set(poetry.get("dependencies") or {}) - {"python"})
             return _Declared(project.get("name") or poetry.get("name"), deps)
         if eco == "composer" and "composer.json" in names:
-            data = json.loads((directory / "composer.json").read_text(encoding="utf-8"))
+            data = json.loads(read_text(directory / "composer.json"))
             requires = {**(data.get("require") or {}), **(data.get("require-dev") or {})}
             # "php" and "ext-json" are platform requirements, not packages.
             return _Declared(data.get("name"), {name for name in requires if "/" in name})
-    except (OSError, ValueError, AttributeError, TypeError) as exc:
+    except (OSError, ValueError, AttributeError, TypeError, RecursionError) as exc:
         logger.warning("%s: unreadable %s manifest (%s)", directory, eco, exc)
     return _Declared()
 
@@ -298,30 +311,35 @@ def _read_static(
     eco: str, directory: Path, names: list[str], root: Path, online: bool, own_poms: frozenset[str]
 ) -> tuple[str, list[LockedPackage]] | None:
     """(file read, packages) from the best static source here, or None."""
-    readers = [
-        (name, parser) for glob, parser in LOCKFILES[eco] for name in names if fnmatch(name, glob)
-    ]
     # Only files matching the best glob: package-lock.json wins over yarn.lock.
-    best = next((g for g, _ in LOCKFILES[eco] if any(fnmatch(n, g) for n in names)), None)
-    readers = [(name, parser) for name, parser in readers if best and fnmatch(name, best)]
+    matches = ((g, p, [n for n in names if fnmatch(n, g)]) for g, p in LOCKFILES[eco])
+    best, parser, readable = next((m for m in matches if m[2]), (None, None, []))
+    readers = [(name, parser) for name in readable]
     # These two name direct dependencies only, so an installed tree beats them.
-    loose = best in ("requirements*.txt", "*.csproj")
-    if (loose or not readers) and eco in INSTALLED:
-        installed = INSTALLED[eco](directory)
-        if installed:
-            return INSTALLED_SOURCE[eco], installed
-
+    loose = best in ("*requirements*.txt", "*.txt", "*.[cfv][sb]proj")
     packages: list[LockedPackage] = []
     read = None
     try:
+        if (loose or not readers) and eco in INSTALLED:
+            packages = INSTALLED[eco](directory)
+            if packages:
+                read, readers = INSTALLED_SOURCE[eco], []
         if eco == "maven" and "pom.xml" in names:
             read = "pom.xml"
             resolved = resolve_pom(directory / read, root, online, own_poms)
             packages += [LockedPackage(name, version, dev=dev) for name, version, dev in resolved]
         for name, parser in readers:
             read = name
+            if parser is _parse_requirements_txt:
+                parser = partial(parser, root=root)
             packages += parser(directory / name)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as exc:
+        is_private = private_by_config(eco, directory, root)
+        for package in packages:
+            if package.public is None:
+                package.public = not is_private(package.name)
+    except (
+        OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, yaml.YAMLError
+    ) as exc:  # fmt: skip
         logger.warning(
             "Could not parse %s (%s) - its packages were NOT scanned", directory / str(read), exc
         )
@@ -348,7 +366,6 @@ def _collect(root: Path, exclude: list[str], online: bool) -> tuple[list[Package
     """Every dependency found, licences filled in only where the files record
     them, plus the names of the sources read."""
     packages: dict[tuple[str, str, str | None], Package] = {}
-    private: set[tuple[str, str, str | None]] = set()
     sources: list[str] = []
 
     for eco, directories in _find_files(root, exclude).items():
@@ -391,6 +408,7 @@ def _collect(root: Path, exclude: list[str], online: bool) -> tuple[list[Package
                 key = (eco, entry.name, entry.version)
                 existing = packages.get(key)
                 if existing:
+                    existing.private = existing.private or not entry.public
                     existing.dev = existing.dev and entry.dev
                     existing.raw_license = existing.raw_license or entry.raw_license
                     continue
@@ -401,9 +419,8 @@ def _collect(root: Path, exclude: list[str], online: bool) -> tuple[list[Package
                     ecosystem=eco,  # type: ignore[arg-type]
                     source=source,
                     dev=entry.dev,
+                    private=not entry.public,
                 )
-                if not entry.public:
-                    private.add(key)
 
         if unscanned:
             shown = ", ".join(unscanned[:5]) + (", ..." if len(unscanned) > 5 else "")
@@ -413,21 +430,17 @@ def _collect(root: Path, exclude: list[str], online: bool) -> tuple[list[Package
                 eco, len(unscanned), _NO_LOCKFILE_HINT.get(eco, "no static reader"), shown,
             )  # fmt: skip
 
-    if private:
+    if private := sum(p.private for p in packages.values()):
         logger.warning(
             "%d package(s) come from git or a private registry. Their names were not sent to any "
             "public registry; licences not recorded locally are reported as unknown.",
-            len(private),
+            private,
         )
-    fill_missing_licenses(list(packages.values()), online, skip=private)
+    fill_missing_licenses(list(packages.values()), online)
     return list(packages.values()), list(dict.fromkeys(sources))
 
 
-def fill_missing_licenses(
-    packages: list[Package],
-    online: bool,
-    skip: set[tuple[str, str, str | None]] = frozenset(),  # type: ignore[assignment]
-) -> None:
+def fill_missing_licenses(packages: list[Package], online: bool) -> None:
     """Set `license_id` on every package, asking registries for licences that
     are missing or unintelligible. What stays undetermined is
     UNRECOGNIZED-LICENSE: not having found a licence is this tool's
@@ -437,7 +450,7 @@ def fill_missing_licenses(
         for p in packages
         if p.version
         and p.ecosystem in SUPPORTED
-        and (p.ecosystem, p.name, p.version) not in skip
+        and not p.private
         and (p.raw_license is None or normalize(p.raw_license) == UNRECOGNIZED_LICENSE)
     }
     if unresolved and online:
