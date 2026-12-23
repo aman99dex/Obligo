@@ -156,7 +156,7 @@ not know" is acceptable and a wrong name is not, so the two are always shown tog
 
 **Interview question: what is weak about this benchmark?** The person who wrote the rules also wrote
 the verdict labels, so that part shows consistency with the licence texts as one person reads
-them. The set is small: with 120 packages, a measured 97% could be 93% or 99%. And syft and Trivy
+them. The set is small: with 120 packages, a measured 98% could be 94% or 99%. And syft and Trivy
 are built for installed trees and images; a lockfile-only comparison favours Obligo. The benchmark's README
 says so.
 

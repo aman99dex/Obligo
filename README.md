@@ -19,15 +19,20 @@ You use Redis 7.4.1 as a cache behind your product. In `context.yaml`:
 deployment_model: saas
 customers_pay: true
 source_is_proprietary: true
+company: {employee_count: 50, total_funding_usd: 5000000}
 ```
 
 ```text
 $ obligo scan docker redis:7.4.1-alpine -c context.yaml
-...
-0 critical, 0 warning, ... exit 0
+UNKNOWN  UNRECOGNIZED-LICENSE  github.com/tianon/gosu
+    No licence could be determined: none is recorded locally and no registry supplied one. Manual
+    review needed.
+
+20 packages: 0 critical, 0 warning, 0 info, 1 unknown — exit 0
 ```
 
-Now the product you sell *is* Redis, hosted. Add `you_offer_as_managed_service: true`:
+Now the product you sell *is* Redis, hosted. Add `you_offer_as_managed_service: true` and the same
+command exits with 1 (first finding shown):
 
 ```text
 CRITICAL  RSALv2  redis
@@ -76,17 +81,17 @@ files: 120 drawn at random, 81 chosen because they are awkward. Each tool gets t
 
 | | right, random | right, awkward | wrong answers | no answer |
 |---|---|---|---|---|
-| Obligo 0.6 | **97.5%** | **82.7%** | 7 | 10 |
+| Obligo 0.6 | **98.3%** | **86.4%** | 7 | 6 |
 | syft 1.58, registry lookups on | 66.7% | 56.8% | 6 | 69 |
 | Trivy 0.77, without the 26 Maven packages | 30.5% | 28.6% | 0 | 123 |
 
 This setup favours Obligo: syft and Trivy are built for installed trees and images, and on a bare
 lockfile they support fewer ecosystems. Where syft does look licences up (npm, PyPI, Go, Maven,
-Composer) it gets 126 of 140 right and Obligo 131. When Trivy names a licence, it is right.
+Composer) it gets 126 of 140 right and Obligo 132. When Trivy names a licence, it is right.
 
 On 41 hand-labelled questions of the form "is this licence allowed in this deployment?", Obligo
-answers all 41 as labelled. The labels cite the licence texts, but have the same author as the
-rules, so take that as a consistency check. Trivy's fixed severity per licence, the usual
+matches 40 labels and reports the last one as unknown. The labels cite the licence texts, but have
+the same author as the rules, so take that as a consistency check. Trivy's fixed severity per licence, the usual
 alternative, matches 19.
 
 A first scan of n8n (2,552 packages) takes 13 s, a repeated one 1 s.

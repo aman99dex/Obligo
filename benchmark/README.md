@@ -7,7 +7,7 @@ bash benchmark/speed.sh               # time on real repositories
 python benchmark/images.py            # real images; needs syft and `pip install -e ".[dev]"`
 ```
 
-The numbers below are from [a GitHub-hosted runner](https://github.com/aman99dex/Obligo/actions/runs/51427581466)
+The numbers below are from [a GitHub-hosted runner](https://github.com/aman99dex/Obligo/actions/runs/51431574566)
 on 2026-12-23. Registries change, so a rerun can differ by a package or two.
 
 ## 1. Which licence does this package have?
@@ -28,8 +28,8 @@ Reporting the licence of bundled third-party files as well counts as wrong, for 
 
 | tool | set | n | correct | wrong | silent | precision | recall |
 |---|---|---|---|---|---|---|---|
-| Obligo | random | 120 | 117 | 1 | 2 | 99.2% | 97.5% |
-| Obligo | hard | 81 | 67 | 6 | 8 | 91.8% | 82.7% |
+| Obligo | random | 120 | 118 | 1 | 1 | 99.2% | 98.3% |
+| Obligo | hard | 81 | 70 | 6 | 5 | 92.1% | 86.4% |
 | syft | random | 120 | 80 | 1 | 39 | 98.8% | 66.7% |
 | syft | hard | 81 | 46 | 5 | 30 | 90.2% | 56.8% |
 | Trivy | random | 105 | 32 | 0 | 73 | 100.0% | 30.5% |
@@ -39,7 +39,7 @@ Correct answers by ecosystem:
 
 | tool | npm | pip | go | cargo | maven | bundler | composer | nuget | time |
 |---|---|---|---|---|---|---|---|---|---|
-| Obligo | 36/39 | 32/36 | 22/23 | 20/22 | 25/26 | 17/18 | 16/16 | 16/21 | 4 s |
+| Obligo | 37/39 | 32/36 | 22/23 | 20/22 | 25/26 | 17/18 | 16/16 | 19/21 | 4 s |
 | syft | 36/39 | 30/36 | 19/23 | 0/22 | 25/26 | 0/18 | 16/16 | 0/21 | 24 s |
 | Trivy | 36/39 | 0/36 | 0/23 | 0/22 | not measured | 0/18 | 16/16 | 0/21 | 7 s |
 
@@ -50,13 +50,18 @@ Read this before quoting it:
   does not compete there: for images it uses syft.
 - Trivy's Maven run failed because Maven Central answered its requests with HTTP 429, on two different
   networks. Those 26 packages are left out of its rows.
-- With 120 packages, 97.5% has a 95% confidence interval of about 93% to 99%.
+- With 120 packages, 98.3% has a 95% confidence interval of about 94% to 99.5%.
+- The benchmark was used to improve Obligo. In the
+  [first run](https://github.com/aman99dex/Obligo/actions/runs/51427581466) it scored 97.5% and 82.7%.
+  The misses led to reading licence files inside npm and NuGet packages. No rule or alias was added for
+  a single package, but these are no longer unseen data.
 
 Where Obligo is wrong: PyPI classifiers that name a family but no version (psycopg2, packaging,
 text-unidecode, docutils), a POM saying "LGPL" without a version (jasperreports), an incomplete gemspec
-(rdoc), and a Go module with a bundled BSD package (aws-sdk-go). Where it has no answer: metadata that
-only points to a licence file (six NuGet and npm packages), no metadata at all (khroma, Ignore), and
-two crates deps.dev calls "non-standard".
+(rdoc), and a Go module with a bundled BSD package (aws-sdk-go). Where it has no answer: three packages
+whose licence file mixes several licences (n8n-workflow, @fullcalendar/premium-common, MediatR 13), one
+with no licence information at all (Ignore), and two crates deps.dev calls "non-standard" (ring,
+slint).
 
 ## 2. Is this use allowed?
 
@@ -67,9 +72,10 @@ case, since it is only asked to judge. For a choice of licences its mildest rati
 
 | tool | cases | right | missed violations | false alarms | precision | recall |
 |---|---|---|---|---|---|---|
-| Obligo | 41 | 41 | 0 | 0 | 100.0% | 100.0% |
+| Obligo | 41 | 40 | 1 | 0 | 100.0% | 93.8% |
 | Trivy | 41 | 19 | 10 | 12 | 33.3% | 37.5% |
 
+- The miss is an npm package without any licence statement. That is reported as unknown, not as critical.
 - **The labels and the rules have the same author.** This shows that the rules do what the cited texts
   say, and it catches regressions. It is not an independent audit.
 - One label was changed after the first run (Elasticsearch 7.10.2). The licence file it cites had been

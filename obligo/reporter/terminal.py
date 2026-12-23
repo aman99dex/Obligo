@@ -55,7 +55,7 @@ def _print_finding(console: Console, finding: Finding) -> None:
         lines.append(f"Eligible tiers: {', '.join(finding.eligible_tiers)}")
     if finding.remediation:
         lines.append(f"[bold]Fix:[/bold] {escape(' '.join(finding.remediation.split()))}")
-    console.print(Padding("\n".join(lines), (0, 0, 1, 4)))
+    console.print(Padding("\n".join(lines), (0, 0, 1, 4), expand=False))
 
 
 def render_terminal(
