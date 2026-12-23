@@ -319,6 +319,9 @@ def test_yarn_berry(tmp_path):
             "yarn.lock": (
                 "__metadata:\n  version: 8\n\n"
                 '"app@workspace:.":\n  version: 0.0.0-use.local\n  resolution: "app@workspace:."\n\n'
+                # Babel's lockfile: a switch between two other entries, no package.
+                '"lodash@condition:BABEL_8 ? ^5 : ^4":\n'
+                '  version: 0.0.0-condition-4045c9\n  resolution: "lodash@condition:BABEL_8?^5:^4#4045c9"\n\n'
                 '"lodash@npm:^4.17.21, lodash@npm:^4.0.0":\n'
                 '  version: 4.17.21\n  resolution: "lodash@npm:4.17.21"\n\n'
                 '"fsevents@patch:fsevents@npm%3A^2.3.2#~builtin<compat/fsevents>":\n'

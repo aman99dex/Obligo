@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Scan time on real repositories: first run (nothing cached), then again.
-# Clones into a temporary directory; nothing from the repositories is executed.
+# Clones into a temporary directory. Nothing from the repositories is executed.
 set -euo pipefail
 work=$(mktemp -d)
 export HOME="$work/home" && mkdir "$HOME"

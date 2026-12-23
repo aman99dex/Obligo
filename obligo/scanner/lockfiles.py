@@ -157,7 +157,8 @@ def _parse_yarn_lock(path: Path) -> list[LockedPackage]:
             return
         version = fields["version"]
         name, source = _split_npm_spec(fields.get("resolution") or spec)
-        if source.startswith(("workspace:", "link:", "portal:")):
+        # "condition:" is a switch between two other entries, not a package.
+        if source.startswith(("workspace:", "link:", "portal:", "condition:")):
             return
         if source.startswith("patch:"):  # patch:real-name@npm%3A1.2.3#...
             name, source = _split_npm_spec(source[len("patch:") :])
