@@ -53,17 +53,14 @@ def test_scan_ssh_rejects_bad_target_format(tmp_path):
     assert "must be in the form user@host" in result.output
 
 
-def test_scan_codebase_strict_fails_on_skipped_scanner(tmp_path, monkeypatch):
-    # --strict: an incomplete scan (pip manifest present, pip-licenses
-    # missing) must exit 2 instead of reporting "no findings — exit 0".
-    import shutil as _shutil
-
+def test_scan_codebase_strict_fails_on_incomplete_scan(tmp_path):
+    # --strict: a manifest nothing could be read for must exit 2 instead of
+    # reporting "no findings, exit 0".
     context = tmp_path / "context.yaml"
     runner.invoke(app, ["init", str(context)])
     project = tmp_path / "project"
     project.mkdir()
-    (project / "requirements.txt").write_text("requests==2.31.0\n")
-    monkeypatch.setattr(_shutil, "which", lambda name: None)
+    (project / "package.json").write_text('{"dependencies": {"left-pad": "^1"}}')
 
     result = runner.invoke(
         app, ["scan", "codebase", str(project), "--context", str(context), "--strict"]

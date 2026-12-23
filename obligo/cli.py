@@ -3,7 +3,7 @@ Typer CLI: command declarations and presentation only (argument parsing,
 Rich console output, exit codes). Business logic lives elsewhere — scanning
 in scanner/, evaluation in core/evaluator.py, rendering in reporter/, rule
 authoring in rules_wizard.py — so any of it is usable without going through
-a terminal (see scripts/corpus_scan.py for an example).
+a terminal.
 """
 
 import logging
@@ -13,6 +13,7 @@ from pathlib import Path
 import typer
 from jinja2 import Environment, FileSystemLoader
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from obligo import __version__
@@ -38,6 +39,7 @@ from obligo.scanner.codebase import scan_codebase
 from obligo.scanner.docker_image import scan_docker_image
 from obligo.scanner.process_list import scan_k8s
 from obligo.scanner.remote import parse_ssh_target, scan_ssh
+from obligo.scanner.sbom_file import scan_sbom_file
 from obligo.storage import list_scan_runs, record_scan
 
 
@@ -88,42 +90,18 @@ def init(
 
 @app.command()
 def doctor():
-    """Check that external scanning tools are installed."""
-    tools = [
-        "syft",
-        "pip-licenses",
-        "license-checker",
-        "go-licenses",
-        "cargo-license",
-        "license_finder",
-        "composer",
-        "dotnet-project-licenses",
-        "scancode",
-        "kubectl",
-    ]
-    table = Table()
-    table.add_column("Tool")
-    table.add_column("Status")
-    table.add_column("Install command")
-
-    install_cmds = {
-        "syft": "brew install syft",
-        "pip-licenses": "pip install pip-licenses",
-        "license-checker": "npm install -g license-checker",
-        "go-licenses": "go install github.com/google/go-licenses@latest",
-        "cargo-license": "cargo install cargo-license",
-        "license_finder": "gem install license_finder",
-        "composer": "brew install composer (or see getcomposer.org)",
-        "dotnet-project-licenses": "dotnet tool install --global dotnet-project-licenses",
-        "scancode": "pip install scancode-toolkit (also requires: brew install libmagic)",
-        "kubectl": "brew install kubectl",
+    """Check which optional external tools are installed."""
+    # Codebase and SBOM scans need none of these.
+    tools = {
+        "syft": ("scan docker / ssh / k8s", "https://github.com/anchore/syft#installation"),
+        "scancode": ("scan codebase --deep", "pip install scancode-toolkit"),
+        "kubectl": ("scan k8s", "https://kubernetes.io/docs/tasks/tools/"),
     }
-
-    for tool in tools:
+    table = Table("Tool", "Needed for", "Status", "Install")
+    for tool, (purpose, install) in tools.items():
         found = shutil.which(tool) is not None
         status = "[green]found[/green]" if found else "[red]missing[/red]"
-        table.add_row(tool, status, "" if found else install_cmds[tool])
-
+        table.add_row(tool, purpose, status, "" if found else install)
     console.print(table)
 
 
@@ -133,7 +111,7 @@ def limitations():
     for lim in KNOWN_LIMITATIONS:
         console.print(f"\n[bold yellow]{lim.summary}[/bold yellow]")
         console.print(lim.detail)
-    console.print(f"\n[dim]{len(KNOWN_LIMITATIONS)} known limitations. Full detail in README.md.[/dim]")
+    console.print(f"\n[dim]{len(KNOWN_LIMITATIONS)} known limitations. [/dim]")
 
 
 @app.command()
@@ -223,7 +201,7 @@ def _report(
         return exit_code_for(findings, fail_on)
 
     for warning in warnings:
-        console.print(f"[bold yellow]WARNING: {warning}[/bold yellow]")
+        console.print(f"[bold yellow]WARNING: {escape(warning)}[/bold yellow]")
     if not quiet:
         console.print(
             f"[dim]{len(KNOWN_LIMITATIONS)} known limitations apply — "
@@ -231,7 +209,7 @@ def _report(
         )
 
     if fmt == "html":
-        html = render_html(findings, sbom, context)
+        html = render_html(findings, sbom, context, warnings=warnings, waived=waived)
         out_path = output or Path("report.html")
         out_path.write_text(html, encoding="utf-8")
         console.print(f"[green]Wrote {out_path}[/green]")
@@ -242,6 +220,7 @@ def _report(
     )
 
 
+_FORMATS = ("terminal", "html", "json", "cyclonedx", "sarif")
 _FAIL_ON_CHOICES = ("critical", "warning", "unknown", "info", "never")
 
 
@@ -270,6 +249,9 @@ def _run_scan_command(
     image) is treated as failure: an incomplete scan reporting "no findings"
     is exactly how a CI gate goes green on nothing.
     """
+    if fmt not in _FORMATS:
+        console.print(f"[red]--format must be one of {'|'.join(_FORMATS)}[/red]")
+        raise typer.Exit(code=2)
     if fail_on is not None and fail_on not in _FAIL_ON_CHOICES:
         console.print(f"[red]--fail-on must be one of {'|'.join(_FAIL_ON_CHOICES)}[/red]")
         raise typer.Exit(code=2)
@@ -312,8 +294,11 @@ def scan_codebase_cmd(
     offline: bool = typer.Option(
         False,
         "--offline",
-        help="Never contact package registries (lockfile-fallback licenses become "
-        "unknown-severity findings instead of being resolved online)",
+        help="Never contact package registries; licences the lockfiles do not record "
+        "are reported as unknown",
+    ),
+    exclude: list[str] = typer.Option(
+        [], "--exclude", help="Directory to leave out, relative to PATH; globs allowed, repeatable"
     ),
     policy_file: Path | None = typer.Option(
         None, "--policy", help=f"Policy file (waivers, fail_on, rules_dir); defaults to {DEFAULT_POLICY_FILENAME} when present"
@@ -322,19 +307,18 @@ def scan_codebase_cmd(
         None, "--fail-on", help="critical|warning|unknown|info|never — overrides the policy file's fail_on"
     ),
 ):
-    """Scan a local codebase directory (npm/pip/go/cargo/bundler/composer/nuget).
+    """Scan a directory: npm, pip, Go, Cargo, Bundler, Composer, NuGet, Maven, Gradle.
 
-    Works on a bare checkout: when the installed environment a scanner needs
-    is missing, the ecosystem's lockfile (package-lock.json, poetry.lock,
-    Cargo.lock, ...) is parsed instead and licenses are resolved from the
-    public registry (unless --offline)."""
+    Reads lockfiles (or what is installed next to them) without running any
+    package manager, then asks public registries for the licences those files
+    do not record. Private-registry and git packages are never looked up."""
     ctx = _load_context_or_exit(context)
 
     def do_scan():
-        sbom = scan_codebase(path, deep=deep, online=not offline)
+        sbom = scan_codebase(path, deep=deep, online=not offline, exclude=exclude)
         if sbom.compose_images and not quiet:
-            console.print(
-                f"[yellow]Found docker-compose.yml referencing: {', '.join(sbom.compose_images)}. "
+            Console(stderr=True).print(
+                f"[yellow]Found a compose file referencing: {', '.join(sbom.compose_images)}. "
                 f"Run `obligo scan docker <image>` to scan these.[/yellow]"
             )
         return sbom
@@ -352,7 +336,7 @@ def scan_docker_cmd(
     fmt: str = typer.Option("terminal", "--format", "-f", help="terminal|html|json|cyclonedx|sarif"),
     quiet: bool = typer.Option(False, "--quiet", "-q"),
     offline: bool = typer.Option(
-        False, "--offline", help="Only scan images already pulled locally; never contact a registry"
+        False, "--offline", help="Only scan images already pulled locally; never contact any registry"
     ),
     strict: bool = typer.Option(
         False, "--strict", help="Exit 2 if any part of the scan was skipped or degraded (CI gate)"
@@ -372,10 +356,38 @@ def scan_docker_cmd(
         if offline:
             check_local_image_exists(target)
             target = local_image_ref(target)
-        return scan_docker_image(target)
+        return scan_docker_image(target, online=not offline)
 
     _run_scan_command(
         do_scan, ctx, fmt, output, quiet, strict=strict, policy_path=policy_file, fail_on=fail_on
+    )
+
+
+@scan_app.command("sbom")
+def scan_sbom_cmd(
+    path: Path = typer.Argument(..., help="CycloneDX JSON or SPDX 2.x JSON file"),
+    context: Path = typer.Option(Path("context.yaml"), "--context", "-c"),
+    output: Path | None = typer.Option(None, "--output", "-o"),
+    fmt: str = typer.Option("terminal", "--format", "-f", help="terminal|html|json|cyclonedx|sarif"),
+    quiet: bool = typer.Option(False, "--quiet", "-q"),
+    offline: bool = typer.Option(
+        False, "--offline", help="Do not ask package registries for licences the SBOM lacks"
+    ),
+    strict: bool = typer.Option(
+        False, "--strict", help="Exit 2 if any part of the scan was skipped or degraded (CI gate)"
+    ),
+    policy_file: Path | None = typer.Option(
+        None, "--policy", help=f"Policy file (waivers, fail_on, rules_dir); defaults to {DEFAULT_POLICY_FILENAME} when present"
+    ),
+    fail_on: str | None = typer.Option(
+        None, "--fail-on", help="critical|warning|unknown|info|never — overrides the policy file's fail_on"
+    ),
+):
+    """Evaluate an SBOM another tool produced (syft, Trivy, a build plugin)."""
+    ctx = _load_context_or_exit(context)
+    _run_scan_command(
+        lambda: scan_sbom_file(path, online=not offline),
+        ctx, fmt, output, quiet, strict=strict, policy_path=policy_file, fail_on=fail_on,
     )
 
 
@@ -541,7 +553,7 @@ def db_show(license_id: str = typer.Argument(...)):
 
     for violation in rule.violations:
         color = SEVERITY_STYLE[violation.severity]
-        console.print(f"\n[{color}]{violation.severity.upper()}[/{color}] — condition: {violation.condition}")
+        console.print(f"\n[{color}]{violation.severity.upper()}[/{color}] — condition: {violation.condition or 'always'}")
         console.print(violation.message.strip())
         if violation.remediation:
             console.print(f"[dim]Remediation: {violation.remediation.strip()}[/dim]")
