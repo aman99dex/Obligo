@@ -123,7 +123,17 @@ def test_remote_system_packages_parses_dpkg_output():
         ("bash", "5.1-2ubuntu1"),
         ("coreutils", "8.32-4.1ubuntu1"),
     ]
-    assert all(p.ecosystem == "os" and p.license_id == "NO-LICENSE-FOUND" for p in packages)
+    # dpkg records no licence; that is unknown, not "all rights reserved".
+    assert all(p.ecosystem == "os" and p.license_id == "UNRECOGNIZED-LICENSE" for p in packages)
+
+
+def test_remote_rpm_packages_carry_their_licence():
+    from obligo.scanner.remote import _system_packages
+
+    client = _FakeSSHClient({"rpm -qa": "bash 5.1.8 GPLv3+\nzlib 1.2.11 zlib and Boost\n"})
+    packages = _system_packages(client)
+    assert packages[0].license_id == "GPL-3.0"
+    assert packages[1].raw_license == "zlib and Boost"
 
 
 def test_remote_package_json_discovery_quotes_paths():

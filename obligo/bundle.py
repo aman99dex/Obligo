@@ -99,7 +99,8 @@ def check_local_image_exists(image_ref: str) -> None:
     result = subprocess.run(
         ["docker", "image", "inspect", image_ref],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     if result.returncode != 0:
         raise ObligoError(

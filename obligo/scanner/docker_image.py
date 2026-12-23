@@ -15,9 +15,10 @@ import shutil
 import subprocess
 from datetime import datetime, timezone
 
-from obligo.core.license_normalize import normalize
 from obligo.core.sbom import SBOM, Package
 from obligo.errors import ObligoError
+from obligo.scanner.codebase import _capture_scanner_warnings, fill_missing_licenses
+from obligo.scanner.sbom_file import join_licenses, parse_purl
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +61,7 @@ def auth_instructions(image_ref: str, registry: str) -> str:
     return "Private registry detected. Authenticate with `docker login` before scanning."
 
 
-def scan_docker_image(image_ref: str) -> SBOM:
+def scan_docker_image(image_ref: str, online: bool = True) -> SBOM:
     if shutil.which("syft") is None:
         raise ObligoError(
             "syft is not installed. Install it with:\n"
@@ -79,7 +80,8 @@ def scan_docker_image(image_ref: str) -> SBOM:
         result = subprocess.run(
             ["syft", image_ref, "-o", "json"],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
         )
     except subprocess.TimeoutExpired as exc:
@@ -100,60 +102,72 @@ def scan_docker_image(image_ref: str) -> SBOM:
             f"syft produced unparseable JSON for {image_ref} ({exc}) — "
             "cannot report a package list for this image"
         ) from exc
-    packages = []
-    for artifact in data.get("artifacts", []):
-        raw_licenses = artifact.get("licenses", [])
-        license_values = []
-        for lic in raw_licenses:
-            if isinstance(lic, dict):
-                value = lic.get("value") or lic.get("spdxExpression")
-            else:
-                value = lic
-            if value:
-                license_values.append(value)
-        raw_license = " OR ".join(license_values) if license_values else None
-
-        artifact_type = artifact.get("type", "")
-        ecosystem = _map_ecosystem(artifact_type)
-
-        packages.append(
-            Package(
-                name=artifact.get("name", "unknown"),
-                version=artifact.get("version"),
-                raw_license=raw_license,
-                license_id=normalize(raw_license),
-                ecosystem=ecosystem,
-                source=image_ref,
-                path=_first_location(artifact),
-            )
-        )
+    warnings: list[str] = []
+    packages = [_to_package(artifact, image_ref) for artifact in data.get("artifacts", [])]
+    with _capture_scanner_warnings(warnings):
+        fill_missing_licenses(packages, online)
 
     return SBOM(
         packages=packages,
         scan_target=image_ref,
         scanned_at=datetime.now(timezone.utc),
         scanner="syft",
+        warnings=warnings,
     )
 
 
+def _to_package(artifact: dict, image_ref: str) -> Package:
+    values = []
+    for lic in artifact.get("licenses") or []:
+        value = (lic.get("value") or lic.get("spdxExpression")) if isinstance(lic, dict) else lic
+        # syft reports a licence file it could not identify by its hash.
+        if value and not str(value).startswith("sha256:"):
+            values.append(str(value))
+    artifact_type = artifact.get("type", "")
+    name, version = artifact.get("name", "unknown"), artifact.get("version")
+    ecosystem = _map_ecosystem(artifact_type)
+    if ecosystem == "maven" and (parsed := parse_purl(artifact.get("purl") or "")):
+        name = parsed[1]  # syft names a jar by its artifactId alone
+    if ecosystem == "go" and str(version).startswith("v0.0.0-"):
+        version = _tag_version(image_ref, name) or version
+    return Package(
+        name=name,
+        version=version,
+        raw_license=join_licenses(values, ecosystem),
+        ecosystem=ecosystem,  # type: ignore[arg-type]
+        source=image_ref,
+        path=_first_location(artifact),
+    )
+
+
+def _tag_version(image_ref: str, module: str) -> str | None:
+    """Release version of an image's main Go binary from the image tag, when
+    the binary itself only carries a pseudo-version: hashicorp/terraform:1.6.6
+    reports github.com/hashicorp/terraform v0.0.0-20231213175811-..."""
+    repository, _, tag = image_ref.partition("@")[0].rpartition(":")
+    same_name = repository.rsplit("/", 1)[-1] == module.rsplit("/", 1)[-1]
+    return tag if same_name and re.match(r"v?\d+\.\d+", tag) else None
+
+
+_SYFT_TYPES = {
+    "npm": "npm",
+    "node": "npm",
+    "python": "pip",
+    "python-package": "pip",
+    "go-module": "go",
+    "php-composer": "composer",
+    "rust-crate": "cargo",
+    "dotnet": "nuget",
+    "gem": "bundler",
+    "java-archive": "maven",
+    "jenkins-plugin": "maven",
+}
+
+
 def _map_ecosystem(artifact_type: str) -> str:
-    if artifact_type in ("npm", "node"):
-        return "npm"
-    if artifact_type in ("python", "python-package"):
-        return "pip"
-    if artifact_type in ("go-module",):
-        return "go"
-    if artifact_type in ("php-composer",):
-        return "composer"
-    if artifact_type in ("rust-crate",):
-        return "cargo"
-    if artifact_type in ("dotnet",):
-        return "nuget"
-    if artifact_type in ("gem",):
-        return "bundler"
     if artifact_type in _OS_PACKAGE_TYPES:
         return "os"
-    return "docker"
+    return _SYFT_TYPES.get(artifact_type, "docker")
 
 
 def _first_location(artifact: dict) -> str | None:

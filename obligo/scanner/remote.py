@@ -27,7 +27,7 @@ try:
 except ImportError:  # pragma: no cover - exercised only on [ssh]-less installs
     paramiko = None  # type: ignore[assignment]
 
-from obligo.core.license_normalize import normalize
+from obligo.core.license_normalize import UNRECOGNIZED_LICENSE, normalize
 from obligo.core.sbom import SBOM, Package
 from obligo.errors import ObligoError
 from obligo.scanner.docker_image import scan_docker_image
@@ -240,11 +240,8 @@ def _docker_images(client: paramiko.SSHClient, username: str) -> list[str]:
 
 
 def _system_packages(client: paramiko.SSHClient) -> list[Package]:
-    # dpkg -l / rpm -qa / a bare package.json dependency list give no license
-    # info at all, unlike the manifest-based scanners — normalize(None)
-    # rather than hardcoding a literal "unknown" string keeps this on the
-    # same NO-LICENSE-FOUND path (with its context-driven severity) as every
-    # other "we have zero license info" case in the codebase.
+    # dpkg records no licence. That is unknown, not "the author declared
+    # none": reporting Debian's bash as all-rights-reserved would be wrong.
     deb_output = _run(client, "dpkg -l --no-pager 2>/dev/null | awk '$1==\"ii\"{print $2, $3}'")
     packages = []
     if deb_output.strip():
@@ -257,24 +254,24 @@ def _system_packages(client: paramiko.SSHClient) -> list[Package]:
                         name=name,
                         version=version,
                         raw_license=None,
-                        license_id=normalize(None),
+                        license_id=UNRECOGNIZED_LICENSE,
                         ecosystem="os",
                         source="dpkg",
                     )
                 )
         return packages
 
-    rpm_output = _run(client, "rpm -qa --qf '%{NAME} %{VERSION}\\n' 2>/dev/null")
+    rpm_output = _run(client, "rpm -qa --qf '%{NAME} %{VERSION} %{LICENSE}\\n' 2>/dev/null")
     for line in rpm_output.splitlines():
-        parts = line.split(maxsplit=1)
-        if len(parts) == 2:
-            name, version = parts
+        parts = line.split(maxsplit=2)
+        if len(parts) == 3:
+            name, version, raw_license = parts
             packages.append(
                 Package(
                     name=name,
                     version=version,
-                    raw_license=None,
-                    license_id=normalize(None),
+                    raw_license=raw_license,
+                    license_id=normalize(raw_license),
                     ecosystem="os",
                     source="rpm",
                 )
@@ -321,7 +318,7 @@ def _remote_package_json_files(client: paramiko.SSHClient) -> list[Package]:
                     name=dep_name,
                     version=str(dep_version),
                     raw_license=None,
-                    license_id=normalize(None),
+                    license_id=UNRECOGNIZED_LICENSE,
                     ecosystem="npm",
                     source=path,
                 )
