@@ -91,7 +91,8 @@ def mark_third_party_programs(packages: list[Package]) -> None:
         and (release_license(p) or p.license_id not in (UNRECOGNIZED_LICENSE, NO_LICENSE_FOUND))
     }
     for package in packages:
-        package.third_party_program = package.main_module in published
+        if package.main_module in published:
+            package.standalone = True
 
 
 def _cyclonedx_components(document: dict) -> list[dict]:
@@ -120,6 +121,9 @@ def _cyclonedx_package(component: dict, source: str) -> Package | None:
         for item in component.get("properties") or []:
             if item.get("name") == "syft:metadata:mainModule":
                 package.main_module = item.get("value")
+        # Conan, CocoaPods, Swift, ... or no purl at all.
+        if package.ecosystem == "docker" and component.get("type") in ("library", "framework"):
+            package.standalone = False
     return package
 
 
@@ -135,9 +139,15 @@ def _spdx_package(entry: dict, source: str) -> Package | None:
     # Concluded is a reviewer's finding and outranks what the author declared.
     stated = [entry.get("licenseConcluded"), entry.get("licenseDeclared")]
     value = next((v for v in stated if v and v not in _SPDX_EMPTY), None)
-    return _package(
+    package = _package(
         entry.get("name"), entry.get("versionInfo"), purl, [value] if value else [], source
     )
+    if package and package.ecosystem == "docker":
+        purpose = entry.get("primaryPackagePurpose")
+        # "generic" is what syft calls the binaries it recognises.
+        if purpose == "LIBRARY" or (not purpose and not (purl or "").startswith("pkg:generic/")):
+            package.standalone = False
+    return package
 
 
 def _package(
@@ -152,10 +162,11 @@ def _package(
         return None
     return Package(
         name=name,
-        version=version or None,
+        version=str(version) if version else None,
         raw_license=join_licenses(licenses, ecosystem),
         ecosystem=ecosystem,  # type: ignore[arg-type]
         source=source,
+        private=bool(re.search(r"[?&](repository_url|vcs_url|download_url)=", purl or "")),
     )
 
 
@@ -166,7 +177,7 @@ def scan_sbom_file(path: Path, online: bool = True) -> SBOM:
         document = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeDecodeError) as exc:
         raise ObligoError(f"Could not read SBOM {path}: {exc}") from exc
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, RecursionError) as exc:
         raise ObligoError(
             f"{path} is not JSON ({exc}). CycloneDX and SPDX are supported in their JSON form."
         ) from exc
@@ -191,7 +202,7 @@ def scan_sbom_file(path: Path, online: bool = True) -> SBOM:
             ]
         else:
             raise ObligoError(f"{path} is neither CycloneDX JSON nor SPDX 2.x JSON")
-    except (AttributeError, TypeError) as exc:
+    except (AttributeError, TypeError, ValueError) as exc:
         raise ObligoError(f"{path} does not follow its SBOM schema: {exc}") from exc
 
     packages = [p for p in candidates if p]

@@ -9,12 +9,14 @@ import pytest
 
 from obligo.core.context import Company, Context
 from obligo.core.evaluator import evaluate
+from obligo.core.license_normalize import UNRECOGNIZED_LICENSE
 from obligo.core.sbom import SBOM, Package
 from obligo.errors import ObligoError
 from obligo.license_db.loader import load_rules
 from obligo.scanner.codebase import fill_missing_licenses
 from obligo.scanner.docker_image import scan_docker_image
 from obligo.scanner.sbom_file import mark_third_party_programs, parse_purl, scan_sbom_file
+from tests.conftest import make_context
 
 
 def test_scan_docker_image_maps_types_and_joins_licences(monkeypatch):
@@ -205,3 +207,47 @@ def test_unusable_sbom_is_a_clean_error(tmp_path, content):
     path.write_text(content, encoding="utf-8")
     with pytest.raises(ObligoError):
         scan_sbom_file(path, online=False)
+
+
+@pytest.mark.parametrize(
+    "component",
+    [
+        {"type": "library", "purl": "pkg:conan/q@1"},
+        {"type": "library", "purl": "pkg:cocoapods/q@1"},
+        {"type": "library"},
+        {"type": "framework"},
+    ],
+)
+def test_library_without_a_supported_purl_is_still_a_library(tmp_path, component):
+    component = {
+        "name": "q",
+        "version": "1",
+        "licenses": [{"license": {"id": "GPL-3.0"}}],
+        **component,
+    }
+    context = make_context(deployment_model="distributed")
+
+    def severity(**changes):
+        document = {"bomFormat": "CycloneDX", "components": [component | changes]}
+        packages = list(_scan(tmp_path, document).values())
+        sbom = SBOM(packages=packages, scan_target="t", scanned_at=datetime.now(), scanner="t")
+        return evaluate(sbom, context, load_rules())[0].severity
+
+    assert severity() == "critical"
+    assert severity(type="application") == "warning"
+
+
+def test_integer_version_in_an_sbom(tmp_path):
+    component = {"type": "library", "name": "q", "version": 3}
+    packages = _scan(tmp_path, {"bomFormat": "CycloneDX", "components": [component]})
+    assert packages["q"].version == "3"
+
+
+def test_package_from_a_private_registry_is_not_looked_up(tmp_path, monkeypatch):
+    from obligo.scanner import registry
+
+    monkeypatch.setattr(registry, "fetch", lambda url: pytest.fail(f"asked {url}"))
+    path = tmp_path / "bom.json"
+    component = {"type": "library", "name": "q", "version": "1", "purl": "pkg:npm/q@1?repository_url=https://npm.corp"}  # fmt: skip
+    path.write_text(json.dumps({"bomFormat": "CycloneDX", "components": [component]}))
+    assert scan_sbom_file(path, online=True).packages[0].license_id == UNRECOGNIZED_LICENSE
