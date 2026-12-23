@@ -13,19 +13,43 @@ MIT = """The MIT License (MIT)
 Copyright (c) 2015 Example & Contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
-associated documentation files (the "Software"), to deal in the Software without restriction.
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
 The above copyright notice and this permission notice shall be included in all copies or
 substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES
+OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 """
+DISCLAIMER = "THE SOFTWARE IS PROVIDED"
 
 
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
         (MIT, "MIT"),
-        ("# Polyform Noncommercial License 1.0.0\n\n<https://...>", "PolyForm-Noncommercial-1.0.0"),
-        ("GNU LESSER GENERAL PUBLIC LICENSE\n Version 3, 29 June 2007", "LGPL-3.0"),
+        ("Copyright (c) 2020 A. Person\nCopyright 2021 B\n\n" + MIT, "MIT"),
+        # The JSON licence, and one sentence that turns MIT into something else.
+        (
+            MIT.replace(
+                DISCLAIMER, f"The Software shall be used for Good, not Evil.\n\n{DISCLAIMER}"
+            ),
+            None,
+        ),
+        (
+            MIT.replace(DISCLAIMER, f"It may not be used for commercial purposes.\n\n{DISCLAIMER}"),
+            None,
+        ),
+        (MIT.replace("Example & Contributors", "X. Non-commercial use only."), None),
+        ("MIT License, for evaluation only\n\n" + MIT, None),
+        (MIT + "\nThe Software may not be sold.\n", None),
+        ("GNU LESSER GENERAL PUBLIC LICENSE\n Version 3, 29 June 2007", None),  # title only
         # QuestPDF: MIT for small companies, a paid licence for the others.
         ("Companies above $1M revenue need a commercial licence. " * 30 + MIT, None),
         ("GNU GENERAL PUBLIC LICENSE Version 3 " + "word " * 8000, None),
