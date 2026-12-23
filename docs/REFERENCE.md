@@ -110,7 +110,7 @@ error, not a rule that never fires.
 GitHub Actions, writing findings to code scanning:
 
 ```yaml
-- uses: actions/checkout@v4
+- uses: actions/checkout@v5
 - run: pipx run obligo scan codebase . -c context.yaml -f sarif -o obligo.sarif --fail-on never
 - uses: github/codeql-action/upload-sarif@v3
   with: { sarif_file: obligo.sarif }

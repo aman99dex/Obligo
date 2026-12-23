@@ -215,6 +215,15 @@ def _report(
         console.print(f"[green]Wrote {out_path}[/green]")
         return exit_code_for(findings, fail_on)
 
+    if output:
+        with output.open("w", encoding="utf-8") as file:
+            return render_terminal(
+                findings,
+                sbom.scan_target,
+                console=Console(file=file, width=100),
+                fail_on=fail_on,
+                waived=waived,
+            )
     return render_terminal(
         findings, sbom.scan_target, quiet=quiet, console=console, fail_on=fail_on, waived=waived
     )

@@ -1,4 +1,4 @@
-"""Renders findings to a Rich terminal table (`render_terminal`, the CLI's
+"""Prints findings to the terminal (`render_terminal`, the CLI's
 default output) or a JSON payload (`render_json`, for `--format json`/CI
 pipelines). Both share the exit-code convention: 1 if any finding at or
 above the policy's fail_on threshold exists (default: critical), 0
@@ -8,7 +8,7 @@ import json
 
 from rich.console import Console
 from rich.markup import escape
-from rich.table import Table
+from rich.padding import Padding
 
 from obligo.core.evaluator import Finding
 from obligo.core.severity import SEVERITY_LABEL, SEVERITY_ORDER, SEVERITY_STYLE
@@ -32,6 +32,30 @@ def render_json(
     return json.dumps(payload, indent=2)
 
 
+_MAX_NAMES = 12  # the JSON and HTML reports have them all
+
+
+def _print_finding(console: Console, finding: Finding) -> None:
+    names = finding.affected_packages
+    shown = ", ".join(names[:_MAX_NAMES])
+    if len(names) > _MAX_NAMES:
+        shown += f" and {len(names) - _MAX_NAMES} more"
+    style = SEVERITY_STYLE[finding.severity]
+    # Escaped: names come from the scanned project, and Rich would read
+    # "[link=...]" in one as markup.
+    console.print(
+        f"[{style}]{SEVERITY_LABEL[finding.severity]}[/{style}]  "
+        f"[bold]{escape(finding.license_id)}[/bold]  {escape(shown)}"
+    )
+    lines = [escape(" ".join(finding.message.split()))]
+    lines += [f"[dim]{escape(source)}[/dim]" for source in finding.evidence]
+    if finding.eligible_tiers:
+        lines.append(f"Eligible tiers: {', '.join(finding.eligible_tiers)}")
+    if finding.remediation:
+        lines.append(f"[bold]Fix:[/bold] {escape(' '.join(finding.remediation.split()))}")
+    console.print(Padding("\n".join(lines), (0, 0, 1, 4)))
+
+
 def render_terminal(
     findings: list[Finding],
     scan_target: str,
@@ -50,30 +74,8 @@ def render_terminal(
         console.print(f"\n[bold]Obligo[/bold] — scan target: [cyan]{escape(scan_target)}[/cyan]\n")
 
         if findings:
-            table = Table(show_lines=True)
-            table.add_column("Severity")
-            table.add_column("License")
-            table.add_column("Affected Packages")
-            table.add_column("Message")
-
             for finding in sorted(findings, key=lambda f: SEVERITY_ORDER[f.severity]):
-                style = SEVERITY_STYLE[finding.severity]
-                label = SEVERITY_LABEL[finding.severity]
-                # Escaped: names come from the scanned project, and Rich would
-                # read "[link=...]" in one as markup.
-                packages = escape(", ".join(finding.affected_packages))
-                message = escape(finding.message.strip())
-                for source in finding.evidence:
-                    message += f"\n[dim]{escape(source)}[/dim]"
-                if finding.eligible_tiers:
-                    message += f"\n[dim]Eligible tiers: {', '.join(finding.eligible_tiers)}[/dim]"
-                if finding.remediation:
-                    message += f"\n[dim]Remediation: {escape(finding.remediation.strip())}[/dim]"
-                table.add_row(
-                    f"[{style}]{label}[/{style}]", escape(finding.license_id), packages, message
-                )
-
-            console.print(table)
+                _print_finding(console, finding)
         else:
             console.print("[bold green]No findings.[/bold green]")
 

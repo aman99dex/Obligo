@@ -1,5 +1,100 @@
 # Benchmark
 
-    pip install -e . && python benchmark/run.py --details     # syft and Trivy need Docker
+```bash
+pip install -e .
+python benchmark/run.py --details     # accuracy; syft and Trivy run in Docker
+bash benchmark/speed.sh               # time on real repositories
+python benchmark/images.py            # real images; needs syft and `pip install -e ".[dev]"`
+```
 
-Results: to be filled in from the first CI run.
+The numbers below are from [a GitHub-hosted runner](https://github.com/aman99dex/Obligo/actions/runs/51427581466)
+on 2026-12-23. Registries change, so a rerun can differ by a package or two.
+
+## 1. Which licence does this package have?
+
+`packages.yaml` has 201 packages. 120 were drawn with a fixed seed from the lockfiles of 15 open
+source repositories. 81 were chosen because their licence is awkward: dual licences, licences that
+changed between versions, commercial terms, missing or contradicting metadata. Labels were assigned
+by reading the licence file inside the published package or, where it has none, in the upstream
+repository. Each label has its source URL. No tool's output was used.
+
+`fixtures/` has one project per ecosystem with exactly these packages. Every tool starts
+without cached answers. syft runs with all its "search remote licences" options on.
+
+The answer is right if its set of SPDX ids equals the label's. AND/OR is not compared, because syft
+reports a flat list. Suffixes such as `-only` and exceptions are ignored. For packages under
+commercial terms, any "non-standard" answer is right. All answers pass through the same normalizer.
+Reporting the licence of bundled third-party files as well counts as wrong, for every tool.
+
+| tool | set | n | correct | wrong | silent | precision | recall |
+|---|---|---|---|---|---|---|---|
+| Obligo | random | 120 | 117 | 1 | 2 | 99.2% | 97.5% |
+| Obligo | hard | 81 | 67 | 6 | 8 | 91.8% | 82.7% |
+| syft | random | 120 | 80 | 1 | 39 | 98.8% | 66.7% |
+| syft | hard | 81 | 46 | 5 | 30 | 90.2% | 56.8% |
+| Trivy | random | 105 | 32 | 0 | 73 | 100.0% | 30.5% |
+| Trivy | hard | 70 | 20 | 0 | 50 | 100.0% | 28.6% |
+
+Correct answers by ecosystem:
+
+| tool | npm | pip | go | cargo | maven | bundler | composer | nuget | time |
+|---|---|---|---|---|---|---|---|---|---|
+| Obligo | 36/39 | 32/36 | 22/23 | 20/22 | 25/26 | 17/18 | 16/16 | 16/21 | 4 s |
+| syft | 36/39 | 30/36 | 19/23 | 0/22 | 25/26 | 0/18 | 16/16 | 0/21 | 24 s |
+| Trivy | 36/39 | 0/36 | 0/23 | 0/22 | not measured | 0/18 | 16/16 | 0/21 | 7 s |
+
+Read this before quoting it:
+
+- syft and Trivy take most licences from installed packages. On a bare lockfile they have no source for
+  the ecosystems with zeros. In an installed tree or an image they would do better, and Obligo
+  does not compete there: for images it uses syft.
+- Trivy's Maven run failed because Maven Central answered its requests with HTTP 429, on two different
+  networks. Those 26 packages are left out of its rows.
+- With 120 packages, 97.5% has a 95% confidence interval of about 93% to 99%.
+
+Where Obligo is wrong: PyPI classifiers that name a family but no version (psycopg2, packaging,
+text-unidecode, docutils), a POM saying "LGPL" without a version (jasperreports), an incomplete gemspec
+(rdoc), and a Go module with a bundled BSD package (aws-sdk-go). Where it has no answer: metadata that
+only points to a licence file (six NuGet and npm packages), no metadata at all (khroma, Ignore), and
+two crates deps.dev calls "non-standard".
+
+## 2. Is this use allowed?
+
+`verdicts.yaml` has 41 cases: a package and version, a deployment, and whether the licence allows it,
+with a link to the clause or the licensor's FAQ. 16 are not allowed. A tool "blocks" with a critical
+finding, or for Trivy with severity HIGH or CRITICAL. Trivy is given the correct licence in each
+case, since it is only asked to judge. For a choice of licences its mildest rating counts.
+
+| tool | cases | right | missed violations | false alarms | precision | recall |
+|---|---|---|---|---|---|---|
+| Obligo | 41 | 41 | 0 | 0 | 100.0% | 100.0% |
+| Trivy | 41 | 19 | 10 | 12 | 33.3% | 37.5% |
+
+- **The labels and the rules have the same author.** This shows that the rules do what the cited texts
+  say, and it catches regressions. It is not an independent audit.
+- One label was changed after the first run (Elasticsearch 7.10.2). The licence file it cites had been
+  misread. The case is marked in the data.
+- Trivy does not claim to answer this question. The row shows what a fixed severity per licence can do.
+
+## 3. Speed
+
+| repository | packages | first run | cached |
+|---|---|---|---|
+| n8n-io/n8n n8n@1.70.0 | 2552 | 13.1 s | 0.9 s |
+| mastodon/mastodon v4.3.1 | 2166 | 9.6 s | 0.6 s |
+| prometheus/prometheus v3.0.0 | 1964 | 5.8 s | 0.5 s |
+| babel/babel v7.26.0 | 1495 | 7.8 s | 1.8 s |
+| astral-sh/ruff 0.8.0 | 957 | 3.1 s | 0.6 s |
+| jellyfin/jellyfin v10.10.3 | 83 | 0.8 s | 0.4 s |
+| pallets/flask 3.1.0 | 21 | 0.5 s | 0.4 s |
+
+## 4. Package lists against the real tools
+
+Checked by hand on 2026-12-24, in containers, not part of the scripts:
+
+| project | reference | same |
+|---|---|---|
+| spring-petclinic | `mvn dependency:list` | 158 of 158 artifacts, versions and test scope |
+| Jellyfin.Server | `dotnet list package --include-transitive` | 99 of 99, from the lock file and from `project.assets.json` |
+| koel | `composer licenses` | 229 of 229 packages and licences |
+

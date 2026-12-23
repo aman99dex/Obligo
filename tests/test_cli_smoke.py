@@ -189,3 +189,14 @@ def test_scan_codebase_sarif_output_is_valid_shape(tmp_path, monkeypatch):
     # The offline-unresolved license produces an unknown-severity finding →
     # SARIF "note" result referencing the package.
     assert any(r["ruleId"] == "unknown" for r in run["results"])
+
+
+def test_terminal_report_can_be_written_to_a_file(tmp_path):
+    context = tmp_path / "context.yaml"
+    runner.invoke(app, ["init", str(context)])
+    out = tmp_path / "report.txt"
+    result = runner.invoke(
+        app, ["scan", "codebase", str(tmp_path), "-c", str(context), "-o", str(out)]
+    )
+    assert result.exit_code == 0
+    assert "0 critical" in out.read_text(encoding="utf-8")

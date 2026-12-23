@@ -54,6 +54,11 @@ def licences(component):
     return " AND ".join(texts).replace("LicenseRef-", "")
 
 
+def is_product(package, name):
+    # A Go binary is listed by module path: github.com/hashicorp/vault
+    return package == name or package.startswith("github.com/") and package.endswith(f"/{name}")
+
+
 def same(found, label):
     def parts(text):
         text = text.replace("-only", "").replace("-or-later", "")
@@ -86,10 +91,10 @@ def main():
         said = {
             lic.get("spdxExpression") or lic["value"][:20]
             for a in raw["artifacts"]
-            if a["name"] == name
+            if is_product(a["name"], name)
             for lic in a["licenses"]
         }
-        found = sorted({licences(c) for c in bom["components"] if c["name"] == name})
+        found = sorted({licences(c) for c in bom["components"] if is_product(c["name"], name)})
         critical = any(
             f["severity"] == "critical" and name in f["affected_packages"]
             for f in report["findings"]

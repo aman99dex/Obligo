@@ -101,7 +101,12 @@ def scan_docker_image(image_ref: str, online: bool = True) -> SBOM:
             "cannot report a package list for this image"
         ) from exc
     warnings: list[str] = []
-    packages = [_to_package(artifact, image_ref) for artifact in data.get("artifacts", [])]
+    packages = [
+        _to_package(artifact, image_ref)
+        for artifact in data.get("artifacts", [])
+        # ".redis-rundeps": a bookmark made by `apk add --virtual`, not software.
+        if not (artifact.get("type") == "apk" and artifact.get("name", "").startswith("."))
+    ]
     with _capture_scanner_warnings(warnings):
         fill_missing_licenses(packages, online)
 

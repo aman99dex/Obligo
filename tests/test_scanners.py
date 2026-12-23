@@ -35,6 +35,7 @@ def test_scan_docker_image_maps_types_and_joins_licences(monkeypatch):
                     ],
                     "locations": [{"path": "/usr/share/doc/libwmf"}],
                 },
+                {"name": ".redis-rundeps", "version": "2024", "type": "apk", "licenses": []},
                 {
                     "name": "some-crate",
                     "version": "0.1.0",
@@ -54,6 +55,7 @@ def test_scan_docker_image_maps_types_and_joins_licences(monkeypatch):
     sbom = scan_docker_image("example/image:latest", online=False)
     packages = {p.name: p for p in sbom.packages}
 
+    assert ".redis-rundeps" not in packages  # what `apk add --virtual` leaves behind
     assert packages["redis"].ecosystem == "os"
     assert packages["libwmf"].ecosystem == "os"
     assert "AGPL-3.0" in packages["libwmf"].license_id
