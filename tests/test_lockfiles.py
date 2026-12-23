@@ -492,3 +492,41 @@ def test_python_license_precedence():
         "classifiers": ["License :: OSI Approved :: MIT License", "Programming Language :: Python :: 3"],
     }
     assert registry.python_license(info) == "MIT License"
+
+
+def test_dev_only_packages_are_derived_where_the_lockfile_does_not_say(tmp_path):
+    write(
+        tmp_path / "js",
+        **{
+            "package.json": {
+                "dependencies": {"app-lib": "^1", "alias": "npm:real@^1"},
+                "devDependencies": {"linter": "^1"},
+            },
+            "yarn.lock": (
+                'app-lib@^1:\n  version "1.0.0"\n  dependencies:\n    shared "^1"\n\n'
+                'linter@^1:\n  version "1.0.0"\n  dependencies:\n    shared "^1"\n    "@x/gpl-tool" "^1"\n\n'
+                'shared@^1:\n  version "1.0.0"\n\n"@x/gpl-tool@^1":\n  version "1.0.0"\n\n'
+                '"alias@npm:real@^1":\n  version "1.0.0"\n'
+            ),
+        },
+    )
+    write(
+        tmp_path / "rb",
+        **{
+            "Gemfile": (
+                "source 'https://rubygems.org'\ngem 'rails', '~> 7'\n"
+                "group :development, :test do\n  gem 'bundler-audit', require: false\nend\n"
+                "gem 'rubocop', group: :development\ngroup :production do\n  gem 'pg'\nend\n"
+            ),
+            "Gemfile.lock": (
+                "GEM\n  remote: https://rubygems.org/\n  specs:\n    bundler-audit (0.9.1)\n"
+                "      thor (~> 1.0)\n    pg (1.5.0)\n    rails (7.1.3)\n      rack\n    rack (3.0.0)\n"
+                "    rubocop (1.60.0)\n    thor (1.3.0)\n"
+            ),
+        },
+    )
+    packages = scan_codebase(tmp_path, online=False).packages
+    assert {p.name for p in packages if p.dev} == {
+        "linter", "@x/gpl-tool", "bundler-audit", "thor", "rubocop",
+    }  # fmt: skip
+    assert {"shared", "real", "rack", "pg"} <= {p.name for p in packages if not p.dev}

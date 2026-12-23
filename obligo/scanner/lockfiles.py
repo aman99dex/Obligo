@@ -41,6 +41,9 @@ class LockedPackage:
     raw_license: str | None = None
     dev: bool = False
     public: bool = True
+    # Names this package depends on, for lockfiles that record the graph but
+    # not which packages are dev-only. See mark_dev_only().
+    requires: tuple[str, ...] = ()
 
 
 def _dedupe(packages: Iterable[LockedPackage]) -> list[LockedPackage]:
@@ -50,6 +53,8 @@ def _dedupe(packages: Iterable[LockedPackage]) -> list[LockedPackage]:
         first = seen.setdefault((package.name, package.version), package)
         first.dev = first.dev and package.dev
         first.raw_license = first.raw_license or package.raw_license
+        if package is not first:
+            first.requires += package.requires
     return list(seen.values())
 
 
@@ -62,6 +67,19 @@ def _reachable(roots: Iterable[str], edges: dict[str, list[str]]) -> set[str]:
             seen.add(node)
             stack.extend(edges.get(node, ()))
     return seen
+
+
+def mark_dev_only(packages: list[LockedPackage], runtime: set[str], everything: set[str]) -> None:
+    """Flag packages reachable from the project's development dependencies but
+    not from its runtime ones. By name, ignoring versions: if any version of a
+    package is reachable at run time, all of them count as shipped."""
+    edges: dict[str, list[str]] = {}
+    for package in packages:
+        edges.setdefault(package.name, []).extend(package.requires)
+    shipped = _reachable(runtime, edges)
+    dev_only = _reachable(everything - runtime, edges) - shipped
+    for package in packages:
+        package.dev = package.dev or package.name in dev_only
 
 
 # --- npm -------------------------------------------------------------------
@@ -118,14 +136,21 @@ def _split_npm_spec(spec: str) -> tuple[str, str]:
     return (spec[:at], spec[at + 1 :]) if at > 0 else (spec, "")
 
 
+def real_npm_name(name: str, spec: str) -> str:
+    """An alias ("x": "npm:real-name@^1") installs real-name."""
+    return _split_npm_spec(spec[4:])[0] if spec.startswith("npm:") and "@" in spec[5:] else name
+
+
+_YARN_DEPENDENCY_RE = re.compile(r'^    "?([^"\s:]+)"?:? "?([^"]+)"?\s*$')
 _YARN_FIELD_RE = re.compile(r'^  (version|resolved|resolution):? "?([^"\s]+)"?\s*$')
 
 
 def _parse_yarn_lock(path: Path) -> list[LockedPackage]:
-    """Classic (v1) and Berry (v2+). yarn.lock records neither licences nor
-    which packages are dev-only."""
+    """Classic (v1) and Berry (v2+). yarn.lock records no licences."""
     packages = []
-    spec, fields = "", {}
+    spec, block = "", ""
+    fields: dict[str, str] = {}
+    requires: list[str] = []
 
     def flush() -> None:
         if "version" not in fields or spec == "__metadata":
@@ -142,15 +167,20 @@ def _parse_yarn_lock(path: Path) -> list[LockedPackage]:
         public = _is_public_npm(fields.get("resolved")) and (
             "resolution" not in fields or source.startswith("npm:")
         )
-        packages.append(LockedPackage(name, version, public=public))
+        packages.append(LockedPackage(name, version, public=public, requires=tuple(requires)))
 
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
         if line and line[0] not in " #" and line.rstrip().endswith(":"):
             flush()
             spec = line.rstrip()[:-1].split(",")[0].strip().strip('"')
-            fields = {}
+            fields, requires, block = {}, [], ""
         elif match := _YARN_FIELD_RE.match(line):
             fields[match.group(1)] = match.group(2)
+        elif re.match(r"  \S", line):
+            block = line.strip().rstrip(":")
+        elif block in ("dependencies", "optionalDependencies"):
+            if match := _YARN_DEPENDENCY_RE.match(line):
+                requires.append(real_npm_name(match.group(1), match.group(2)))
     flush()
     return _dedupe(packages)
 
@@ -378,12 +408,13 @@ def _parse_go_mod(path: Path) -> list[LockedPackage]:
 
 
 def _parse_cargo_lock(path: Path) -> list[LockedPackage]:
-    """Cargo.lock does not say which crates are dev-only."""
     return _dedupe(
         LockedPackage(
             entry["name"],
             entry.get("version"),
             public="crates.io-index" in entry["source"] or "index.crates.io" in entry["source"],
+            # "name", "name version" or "name version (source)"
+            requires=tuple(dep.split()[0] for dep in entry.get("dependencies") or []),
         )
         for entry in tomllib.loads(path.read_text(encoding="utf-8")).get("package") or []
         if entry.get("name") and entry.get("source")  # no source: workspace member
@@ -404,7 +435,38 @@ def _parse_gemfile_lock(path: Path) -> list[LockedPackage]:
         elif section in ("GEM", "GIT") and (match := _GEM_RE.match(line)):
             public = section == "GEM" and (not remote or "rubygems.org" in remote)
             packages.append(LockedPackage(match.group(1), match.group(2), public=public))
+        elif section in ("GEM", "GIT") and packages and re.match(r"^ {6}\S", line):
+            packages[-1].requires += (line.split()[0],)
     return _dedupe(packages)
+
+
+_DEV_GROUPS = {"development", "dev", "test", "tests", "lint", "rubocop", "doc", "docs", "ci"}
+
+
+def parse_gemfile(path: Path) -> tuple[set[str], set[str]] | None:
+    """(runtime gems, all gems) named in a Gemfile, read as text: a Gemfile is
+    Ruby code and is never executed. None when it pulls gems from elsewhere."""
+    runtime: set[str] = set()
+    everything: set[str] = set()
+    blocks: list[set[str]] = []  # group names per open block, empty for others
+    for raw_line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw_line.split(" #", 1)[0].strip()
+        if re.match(r"(gemspec|eval_gemfile)\b", line):
+            return None
+        if line == "end":
+            blocks = blocks[:-1]
+        elif re.search(r"\bdo(\s*\|[^|]*\|)?$", line) or re.match(r"(if|unless|case)\b", line):
+            is_group = line.startswith("group")
+            blocks.append(set(re.findall(r":(\w+)", line)) - {"optional"} if is_group else set())
+        elif match := re.match(r"gem\s*\(?\s*['\"]([^'\"]+)['\"](.*)", line):
+            inline = re.search(r":?groups?(?::|\s*=>)\s*(\[[^\]]*\]|:\w+)", match.group(2))
+            groups = set().union(*blocks)
+            if inline:
+                groups |= set(re.findall(r":(\w+)", inline.group(1)))
+            everything.add(match.group(1))
+            if not groups or not groups <= _DEV_GROUPS:
+                runtime.add(match.group(1))
+    return runtime, everything
 
 
 def _parse_composer_lock(path: Path) -> list[LockedPackage]:

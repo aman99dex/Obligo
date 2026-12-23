@@ -397,18 +397,12 @@ def test_mixed_ecosystem_sbom_only_flags_appropriately(rules):
     )
     findings = evaluate(sbom, ctx, rules)
     critical_rule_ids = {f.rule_id for f in findings if f.severity == "critical"}
-    # n8n is explicitly listed in modified_packages, so SUL fires. When
-    # modified_packages is set it is authoritative for EVERY ecosystem:
-    # neither the unlisted npm GPL lib nor the OS packages count as
-    # modified, so no modified-distribution critical fires for them — they
-    # get the unmodified-distribution warning instead (still distributed
-    # proprietary GPL code).
+    # Only n8n counts as modified, so the distro programs are plain
+    # aggregation. The npm GPL library is critical even unmodified.
     assert "SUL-1.0" in critical_rule_ids
-    assert "GPL-2.0" not in critical_rule_ids
     assert "GPL-3.0" not in critical_rule_ids
-    gpl2_warning = next(f for f in findings if f.rule_id == "GPL-2.0" and f.severity == "warning")
-    assert "some-other-lib" in gpl2_warning.affected_packages
-    assert "busybox" in gpl2_warning.affected_packages
+    by_severity = {f.severity: f.affected_packages for f in findings if f.rule_id == "GPL-2.0"}
+    assert by_severity == {"critical": ["some-other-lib"], "warning": ["busybox"]}
 
 
 def test_compound_or_license_with_clean_branch_is_info(rules):
@@ -482,16 +476,18 @@ def test_compound_license_id_with_all_safe_components_stays_safe(rules):
     assert all(f.severity != "critical" for f in findings)
 
 
-def test_unmodified_gpl_in_distributed_proprietary_app_warns(rules):
-    # The single most common real-world GPL exposure: shipping a proprietary
-    # app that includes an UNMODIFIED GPL library. Previously scanned
-    # completely clean; must now surface as a warning demanding linking review.
+def test_unmodified_gpl_library_vs_program_in_a_distributed_product(rules):
+    # FSF: linking makes one combined work; two programs on one disk do not.
     ctx = make_context(deployment_model="distributed", source_is_proprietary=True)
-    sbom = make_sbom(pkg("some-gpl-lib", "GPL-3.0"))
-    findings = evaluate(sbom, ctx, rules)
-    gpl3 = next((f for f in findings if f.rule_id == "GPL-3.0"), None)
-    assert gpl3 is not None
-    assert gpl3.severity == "warning"
+
+    def severity(ecosystem, licence="GPL-3.0"):
+        findings = evaluate(make_sbom(pkg("thing", licence, ecosystem=ecosystem)), ctx, rules)
+        return [f.severity for f in findings]
+
+    assert severity("npm") == ["critical"]
+    assert severity("os") == ["warning"]
+    # The Classpath exception exists precisely to allow this.
+    assert severity("maven", "GPL-2.0-with-classpath-exception") == ["info"]
 
 
 def test_unmodified_gpl_internal_or_saas_stays_clean(rules):

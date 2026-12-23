@@ -21,6 +21,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from fnmatch import fnmatch
 from pathlib import Path
+from typing import NamedTuple
 
 try:
     import tomllib
@@ -32,7 +33,15 @@ import yaml
 from obligo.core.license_normalize import UNRECOGNIZED_LICENSE, normalize
 from obligo.core.sbom import SBOM, Package
 from obligo.errors import ObligoError
-from obligo.scanner.lockfiles import INSTALLED, INSTALLED_SOURCE, LOCKFILES, LockedPackage
+from obligo.scanner.lockfiles import (
+    INSTALLED,
+    INSTALLED_SOURCE,
+    LOCKFILES,
+    LockedPackage,
+    mark_dev_only,
+    parse_gemfile,
+    real_npm_name,
+)
 from obligo.scanner.maven import parse_pom, resolve_pom
 from obligo.scanner.registry import SUPPORTED, LookupFailed, resolve_licenses
 
@@ -55,6 +64,8 @@ _MANIFESTS = {
     "nuget": ("*.csproj", "packages.config"),
     "maven": ("pom.xml", "build.gradle", "build.gradle.kts"),
 }
+# These record who depends on whom, but not what is only a dev dependency.
+_LOCKFILES_WITHOUT_DEV_FLAG = {"yarn.lock", "Cargo.lock", "Gemfile.lock"}
 _NO_LOCKFILE_HINT = {
     "npm": "commit a lockfile or run npm install",
     "pip": "add a lockfile, pin requirements.txt, or create .venv",
@@ -193,31 +204,59 @@ def _capture_scanner_warnings(warnings: list[str]):
         scanner_logger.removeHandler(collector)
 
 
-def _declared(eco: str, directory: Path, names: list[str]) -> tuple[str | None, set[str] | None]:
-    """(own package name, names of direct dependencies). The set is None when
-    the manifest cannot be read statically (setup.py, Gemfile, build.gradle)."""
+class _Declared(NamedTuple):
+    """What one manifest says. The sets are None when it cannot be read
+    statically (setup.py, a Gemfile with a gemspec, build.gradle)."""
+
+    name: str | None = None
+    dependencies: set[str] | None = None  # direct, development ones included
+    runtime: set[str] | None = None
+
+
+_LOCAL_SPECS = ("workspace:", "file:", "link:", "portal:")
+
+
+def _declared(eco: str, directory: Path, names: list[str]) -> _Declared:
     try:
         if eco == "npm" and "package.json" in names:
             data = json.loads((directory / "package.json").read_text(encoding="utf-8-sig"))
-            sections = ("dependencies", "devDependencies", "optionalDependencies")
-            deps = {
-                name
-                for section in sections
-                for name, spec in (data.get(section) or {}).items()
-                if not str(spec).startswith(("workspace:", "file:", "link:", "portal:", "npm:"))
-            }
-            return data.get("name"), deps
+
+            def npm_section(*sections: str) -> set[str]:
+                return {
+                    real_npm_name(name, str(spec))
+                    for section in sections
+                    for name, spec in (data.get(section) or {}).items()
+                    if not str(spec).startswith(_LOCAL_SPECS)
+                }
+
+            runtime = npm_section("dependencies", "optionalDependencies", "peerDependencies")
+            return _Declared(
+                data.get("name"),
+                npm_section("dependencies", "devDependencies", "optionalDependencies"),
+                runtime,
+            )
         if eco == "cargo" and "Cargo.toml" in names:
             data = tomllib.loads((directory / "Cargo.toml").read_text(encoding="utf-8"))
             tables = [data, *(data.get("target") or {}).values()]
-            deps = {
-                (spec.get("package") if isinstance(spec, dict) else None) or name
-                for table in tables
-                for section in ("dependencies", "dev-dependencies", "build-dependencies")
-                for name, spec in (table.get(section) or {}).items()
-                if not (isinstance(spec, dict) and ("path" in spec or spec.get("workspace")))
-            }
-            return (data.get("package") or {}).get("name"), deps
+
+            def cargo_section(*sections: str) -> set[str]:
+                return {
+                    (spec.get("package") if isinstance(spec, dict) else None) or name
+                    for table in tables
+                    for section in sections
+                    for name, spec in (table.get(section) or {}).items()
+                    if not (isinstance(spec, dict) and "path" in spec)
+                }
+
+            runtime = cargo_section("dependencies", "build-dependencies")
+            return _Declared(
+                (data.get("package") or {}).get("name"),
+                runtime | cargo_section("dev-dependencies"),
+                runtime,
+            )
+        if eco == "bundler" and "Gemfile" in names:
+            gems = parse_gemfile(directory / "Gemfile")
+            return _Declared(None, gems[1], gems[0]) if gems else _Declared()
         if eco == "pip" and "pyproject.toml" in names and "setup.py" not in names:
             data = tomllib.loads((directory / "pyproject.toml").read_text(encoding="utf-8"))
             project = data.get("project") or {}
@@ -226,15 +265,15 @@ def _declared(eco: str, directory: Path, names: list[str]) -> tuple[str | None, 
                 re.split(r"[^\w.-]", spec.strip(), maxsplit=1)[0]
                 for spec in project.get("dependencies") or []
             } | (set(poetry.get("dependencies") or {}) - {"python"})
-            return project.get("name") or poetry.get("name"), deps
+            return _Declared(project.get("name") or poetry.get("name"), deps)
         if eco == "composer" and "composer.json" in names:
             data = json.loads((directory / "composer.json").read_text(encoding="utf-8"))
             requires = {**(data.get("require") or {}), **(data.get("require-dev") or {})}
             # "php" and "ext-json" are platform requirements, not packages.
-            return data.get("name"), {name for name in requires if "/" in name}
+            return _Declared(data.get("name"), {name for name in requires if "/" in name})
     except (OSError, ValueError, AttributeError, TypeError) as exc:
         logger.warning("%s: unreadable %s manifest (%s)", directory, eco, exc)
-    return None, None
+    return _Declared()
 
 
 def _canonical(names: set[str]) -> set[str]:
@@ -299,14 +338,14 @@ def _collect(root: Path, exclude: list[str], online: bool) -> tuple[list[Package
     for eco, directories in _find_files(root, exclude).items():
         own_poms = _own_maven_artifacts(directories) if eco == "maven" else frozenset()
         declared = {d: _declared(eco, d, names) for d, names in directories.items()}
-        own_names = _canonical({name for name, _ in declared.values() if name})
+        own_names = _canonical({d.name for d in declared.values() if d.name})
         locked_names: dict[Path, set[str]] = {}
         unscanned: list[str] = []
 
         for directory, names in directories.items():
             result = _read_static(eco, directory, names, root, online, own_poms)
             if result is None:
-                wanted = declared[directory][1]
+                wanted = declared[directory].dependencies
                 needed = _canonical(wanted or set()) - own_names
                 if wanted is not None and (
                     not needed
@@ -317,6 +356,18 @@ def _collect(root: Path, exclude: list[str], online: bool) -> tuple[list[Package
                 continue
 
             file_name, locked = result
+            if file_name in _LOCKFILES_WITHOUT_DEV_FLAG:
+                members = [d for path, d in declared.items() if path.is_relative_to(directory)]
+                runtime = set().union(*(m.runtime or set() for m in members))
+                everything = set().union(*(m.dependencies or set() for m in members))
+                known = _canonical({p.name for p in locked}) | own_names
+                # A runtime dependency missing from the lockfile (a renamed
+                # crate, a stale lock) would make its whole subtree look
+                # dev-only. Then everything stays "shipped".
+                if all(m.runtime is not None for m in members) and (
+                    _canonical(runtime & everything) <= known
+                ):
+                    mark_dev_only(locked, runtime, everything)
             sources.append(file_name)
             locked_names[directory] = _canonical({p.name for p in locked})
             source = (directory / file_name).relative_to(root).as_posix()

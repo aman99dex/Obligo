@@ -198,7 +198,7 @@ _ALIASES = {
     # --- Seen in real registries, not covered by SPDX ids or names ---
     "gpl": "GPL-2.0",
     "gpl-1.0-or-later": "GPL-2.0",
-    "gplv2 with linking exception": "GPL-2.0",
+    "gplv2 with linking exception": "GPL-2.0-with-classpath-exception",
     "lgpl": "LGPL-2.1",
     "lgplv2": "LGPL-2.1",
     "gnu lesser general public license": "LGPL-2.1",
@@ -228,10 +228,10 @@ _ALIASES = {
     "eclipse public license (epl) 2.0": "EPL-2.0",
     # CDDL and GPL-with-Classpath-exception as an either/or choice: the
     # standard GlassFish/Jakarta EE dual licence, spelled several ways.
-    "cddl + gplv2 with classpath exception": "CDDL-1.0 OR GPL-2.0",
-    "cddl/gplv2+ce": "CDDL-1.0 OR GPL-2.0",
-    "dual license consisting of the cddl v1.1 and gpl v2": "CDDL-1.0 OR GPL-2.0",
-    "gpl2 w/ cpe": "GPL-2.0",
+    "cddl + gplv2 with classpath exception": "CDDL-1.0 OR GPL-2.0-with-classpath-exception",
+    "cddl/gplv2+ce": "CDDL-1.0 OR GPL-2.0-with-classpath-exception",
+    "dual license consisting of the cddl v1.1 and gpl v2": "CDDL-1.0 OR GPL-2.0-with-classpath-exception",
+    "gpl2 w/ cpe": "GPL-2.0-with-classpath-exception",
     # --- Source-available licences with no SPDX id ---
     "licenseref-n8n-sustainable-use": "SUL-1.0",
     "rsalv2": "RSALv2",
@@ -306,6 +306,25 @@ _LOOSENING_EXCEPTIONS = {
     "universal-foss-exception-1.0",
     "universal foss exception, v1.0",
     "wxwindows-exception-3.1",
+}
+
+
+# The subset that lifts the "your program must be GPL too" consequence of
+# linking. Dropping these would turn every GPL-with-Classpath jar into a false
+# critical, so they map to SPDX's combined ids, which have their own rule.
+_CLASSPATH = "classpath-exception"
+_GCC = "GCC-exception"
+_LINKING_EXCEPTIONS = {
+    "classpath-exception-2.0": _CLASSPATH,
+    "classpath exception": _CLASSPATH,
+    "classpath exception 2.0": _CLASSPATH,
+    "gnu classpath exception": _CLASSPATH,
+    "linking exception": _CLASSPATH,
+    "openjdk-assembly-exception-1.0": _CLASSPATH,
+    "gcc-exception-2.0": _GCC,
+    "gcc-exception-3.1": _GCC,
+    "gpl-3.0-linking-exception": _GCC,
+    "gpl-3.0-linking-source-exception": _GCC,
 }
 
 
@@ -476,6 +495,8 @@ def _parse(text: str, depth: int = 0) -> _Branches:
         # Commons-Clause"). Only allowlisted exceptions drop to the base.
         exception = exception.strip().removeprefix("the ")
         base = _parse(base_text, depth + 1)
+        if exception in _LINKING_EXCEPTIONS and base in ([("GPL-2.0",)], [("GPL-3.0",)]):
+            return [(f"{base[0][0]}-with-{_LINKING_EXCEPTIONS[exception]}",)]
         if exception in _LOOSENING_EXCEPTIONS:
             return base
         rider = _ALIASES.get(exception)
