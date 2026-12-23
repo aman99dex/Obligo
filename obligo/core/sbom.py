@@ -19,10 +19,13 @@ class Package(BaseModel):
     raw_license: str | None = None
     license_id: str = ""
     ecosystem: Literal[
-        "npm", "pip", "go", "composer", "cargo", "nuget", "bundler", "docker", "os", "vendored"
-    ]
+        "npm", "pip", "go", "composer", "cargo", "nuget", "bundler", "maven", "docker", "os",
+        "vendored",
+    ]  # fmt: skip
     source: str
     path: str | None = None
+    # Needed only to build or test the project, so never shipped to anyone.
+    dev: bool = False
 
 
 class SBOM(BaseModel):

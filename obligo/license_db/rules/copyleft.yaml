@@ -99,17 +99,35 @@
   risk_tier: copyleft
   package_patterns: []
   violations:
+    # Section 13 binds whoever MODIFIES the program. Linking an AGPL library
+    # into your service makes your service a modified version; running an
+    # unmodified AGPL server next to it does not.
     - condition:
         users_interact_over_network: true
         source_is_proprietary: true
+      applies_to: library
       severity: critical
       message: >
-        AGPL-3.0 treats network use as a distribution trigger. Users interact
-        with this software over a network while your source stays proprietary
-        — you must offer the complete corresponding source to those users.
+        AGPL-3.0 §13: a program built with this library is a modified
+        version, and its network users must be offered the complete
+        corresponding source. Your users interact with it over a network
+        while your source stays proprietary.
       remediation: >
         Open-source the service's source code under AGPL-3.0, or replace this
         dependency with a non-network-copyleft alternative.
+    - condition:
+        users_interact_over_network: true
+        source_is_proprietary: true
+        you_distribute_modified_version: true
+      applies_to: standalone
+      severity: critical
+      message: >
+        AGPL-3.0 §13: you run a modified version of this program and users
+        interact with it over a network, so they must be offered the
+        complete source of your version.
+      remediation: >
+        Publish your modifications under AGPL-3.0, or run the unmodified
+        program.
     - condition:
         source_is_proprietary: true
         you_distribute_modified_version: true

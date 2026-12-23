@@ -62,6 +62,9 @@ class Violation(BaseModel):
     message: str
     remediation: str | None = None
     tiers: list[Tier] = Field(default_factory=list)
+    # "library": becomes part of your own program (npm, pip, maven, ...).
+    # "standalone": an installed program your code talks to (deb, server image).
+    applies_to: Literal["any", "library", "standalone"] = "any"
 
 
 class LicenseRule(BaseModel):
@@ -239,7 +242,7 @@ def _load_rules_dir(rules_dir: Path) -> list[LicenseRule]:
     seen_ids: set[str] = set()
 
     for yaml_path in sorted(rules_dir.glob("*.yaml")):
-        raw_entries = yaml.safe_load(yaml_path.read_text()) or []
+        raw_entries = yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or []
         if not isinstance(raw_entries, list):
             raise ObligoError(
                 f"{yaml_path} must contain a top-level YAML list of rule entries, "

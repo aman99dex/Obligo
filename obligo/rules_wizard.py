@@ -233,10 +233,10 @@ def _write_and_verify(rule_dict: dict, rules_path: Path) -> None:
     tmp_path instead of always touching the real rules directory.
     """
     rules_path.parent.mkdir(parents=True, exist_ok=True)
-    existing_entries = yaml.safe_load(rules_path.read_text()) if rules_path.exists() else []
+    existing_entries = yaml.safe_load(rules_path.read_text(encoding="utf-8")) if rules_path.exists() else []
     existing_entries = existing_entries or []
     existing_entries.append(rule_dict)
-    rules_path.write_text(yaml.dump(existing_entries, sort_keys=False))
+    rules_path.write_text(yaml.dump(existing_entries, sort_keys=False), encoding="utf-8")
 
     try:
         # Validate the layered result a real scan would load: built-ins plus
@@ -245,7 +245,7 @@ def _write_and_verify(rule_dict: dict, rules_path: Path) -> None:
     except ObligoError:
         existing_entries.pop()
         if existing_entries:
-            rules_path.write_text(yaml.dump(existing_entries, sort_keys=False))
+            rules_path.write_text(yaml.dump(existing_entries, sort_keys=False), encoding="utf-8")
         else:
             rules_path.unlink()
         raise

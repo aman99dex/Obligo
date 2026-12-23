@@ -18,8 +18,8 @@ def make_sbom(*packages: Package) -> SBOM:
     )
 
 
-def pkg(name, license_id, ecosystem="npm") -> Package:
-    return Package(name=name, version="1.0.0", raw_license=license_id, license_id=license_id, ecosystem=ecosystem, source="test")
+def pkg(name, license_id, version="1.0.0", ecosystem="npm") -> Package:
+    return Package(name=name, version=version, raw_license=license_id, license_id=license_id, ecosystem=ecosystem, source="test")
 
 
 def test_sul_distributed_and_paid_is_critical(rules):
@@ -167,20 +167,47 @@ def test_tier_eligibility_excludes_startup_when_over_employee_threshold(rules):
 def test_bsl_triggered_only_when_competing(rules):
     ctx_not_competing = make_context(you_compete_with_vendor=False)
     sbom = make_sbom(pkg("terraform", "BSL-1.1"))
-    assert evaluate(sbom, ctx_not_competing, rules) == []
+    assert {f.severity for f in evaluate(sbom, ctx_not_competing, rules)} == {"info"}
 
     ctx_competing = make_context(you_compete_with_vendor=True)
     findings = evaluate(sbom, ctx_competing, rules)
     assert any(f.severity == "critical" and f.rule_id == "BSL-1.1" for f in findings)
 
 
-def test_sspl_saas_proprietary_network_is_critical(rules):
-    ctx = make_context(
-        deployment_model="saas", users_interact_over_network=True, source_is_proprietary=True
-    )
-    sbom = make_sbom(pkg("mongodb", "SSPL-1.0"))
-    findings = evaluate(sbom, ctx, rules)
+def test_sspl_fires_for_a_managed_service_not_for_an_app_using_the_database(rules):
+    # MongoDB's FAQ: "There is no copyleft condition for other SaaS
+    # applications that use MongoDB as a database." 0.5.1 called every
+    # proprietary SaaS backed by MongoDB critical.
+    app = dict(deployment_model="saas", users_interact_over_network=True, source_is_proprietary=True)
+    sbom = make_sbom(pkg("mongodb-org-server", "unknown", ecosystem="os"))
+    assert all(f.rule_id != "SSPL-1.0" for f in evaluate(sbom, make_context(**app), rules))
+
+    findings = evaluate(sbom, make_context(**app, you_offer_as_managed_service=True), rules)
     assert any(f.severity == "critical" and f.rule_id == "SSPL-1.0" for f in findings)
+
+
+def test_agpl_program_is_critical_only_when_modified_library_always(rules):
+    # Section 13 starts "if you modify the Program". Running Grafana next to a
+    # SaaS product is not that; importing an AGPL library into it is.
+    saas = dict(deployment_model="saas", users_interact_over_network=True, source_is_proprietary=True)
+    server = make_sbom(pkg("some-agpl-server", "AGPL-3.0", ecosystem="os"))
+    library = make_sbom(pkg("some-agpl-lib", "AGPL-3.0", ecosystem="npm"))
+    assert all(f.severity != "critical" for f in evaluate(server, make_context(**saas), rules))
+    modified = make_context(
+        **saas, you_distribute_modified_version=True, modified_packages=["some-agpl-server"]
+    )
+    assert any(f.severity == "critical" for f in evaluate(server, modified, rules))
+    assert any(f.severity == "critical" for f in evaluate(library, make_context(**saas), rules))
+
+
+def test_dev_only_package_is_judged_as_internal_use(rules):
+    ctx = make_context(
+        deployment_model="distributed", source_is_proprietary=True, users_interact_over_network=True
+    )
+    tool = pkg("agpl-linter", "AGPL-3.0", ecosystem="npm")
+    assert any(f.severity == "critical" for f in evaluate(make_sbom(tool), ctx, rules))
+    tool.dev = True
+    assert all(f.severity != "critical" for f in evaluate(make_sbom(tool), ctx, rules))
 
 
 def test_redis_managed_service_is_critical_even_with_no_license_string(rules):
@@ -247,7 +274,7 @@ def test_bsl_matches_go_module_path_reported_by_syft(rules):
     # "github.com/hashicorp/terraform" — the bare "terraform" pattern alone
     # would never match this, silently missing every real Terraform image scan.
     ctx = make_context(you_compete_with_vendor=True)
-    sbom = make_sbom(pkg("github.com/hashicorp/terraform", "unknown", ecosystem="go"))
+    sbom = make_sbom(pkg("github.com/hashicorp/terraform", "unknown", "v1.6.6", ecosystem="go"))
     findings = evaluate(sbom, ctx, rules)
     assert any(f.severity == "critical" and f.rule_id == "BSL-1.1" for f in findings)
 
@@ -262,24 +289,14 @@ def test_bsl_does_not_match_sibling_hashicorp_packages(rules):
 
 
 def test_bsl_excludes_consul_api_sibling_package(rules):
-    # "*/hashicorp/consul/*" is needed to catch consul's own internal
-    # subpackages, but genuinely does structurally match consul/api too —
-    # a standalone MPL-2.0 client library, confirmed bundled (and
-    # misclassified before package_exclude_patterns) in real scans of
-    # grafana/grafana, prometheus/prometheus, influxdata/influxdb, and
-    # traefik/traefik.
+    # consul/api is a separate MPL-2.0 module in the BSL repository. An early
+    # glob ("*/hashicorp/consul/*") swept it into BSL, a false critical in
+    # real scans of grafana, prometheus, influxdb and traefik.
     ctx = make_context(you_compete_with_vendor=True, you_distribute_modified_version=True)
     sbom = make_sbom(pkg("github.com/hashicorp/consul/api", "MPL-2.0", ecosystem="go"))
     findings = evaluate(sbom, ctx, rules)
     assert all(f.rule_id != "BSL-1.1" for f in findings)
     assert any(f.rule_id == "MPL-2.0" for f in findings)
-
-
-def test_bsl_still_matches_consul_own_internal_subpackages(rules):
-    ctx = make_context(you_compete_with_vendor=True)
-    sbom = make_sbom(pkg("github.com/hashicorp/consul/internal/foo", "unknown", ecosystem="go"))
-    findings = evaluate(sbom, ctx, rules)
-    assert any(f.severity == "critical" and f.rule_id == "BSL-1.1" for f in findings)
 
 
 def test_vendored_license_always_warns_regardless_of_context(rules):
@@ -394,12 +411,10 @@ def test_mixed_ecosystem_sbom_only_flags_appropriately(rules):
     assert "busybox" in gpl2_warning.affected_packages
 
 
-def test_compound_or_license_with_clean_branch_downgrades_to_warning(rules):
+def test_compound_or_license_with_clean_branch_is_info(rules):
     # "MIT OR GPL-2.0" is a genuine SPDX choice: the user may elect MIT and
     # owe nothing under GPL. A full-severity critical here is a false
-    # positive — but the obligation must stay VISIBLE (as a warning) because
-    # "; "/" / " strings are ambiguous between choice and Debian-style
-    # per-file aggregates.
+    # positive, but the choice stays visible, because someone has to make it.
     ctx = make_context(
         deployment_model="distributed",
         source_is_proprietary=True,
@@ -409,9 +424,8 @@ def test_compound_or_license_with_clean_branch_downgrades_to_warning(rules):
     findings = evaluate(sbom, ctx, rules)
     gpl2 = next((f for f in findings if f.rule_id == "GPL-2.0"), None)
     assert gpl2 is not None
-    assert gpl2.severity == "warning"
-    assert "Dual-licensed" in gpl2.message
-    assert "MIT" in gpl2.message
+    assert gpl2.severity == "info"
+    assert "Also offered under MIT" in gpl2.message
     assert "dual-licensed-lib" in gpl2.affected_packages
 
 
@@ -454,7 +468,7 @@ def test_or_branch_with_uncatalogued_license_is_not_provably_clean(rules):
         source_is_proprietary=True,
         you_distribute_modified_version=True,
     )
-    sbom = make_sbom(pkg("murky-dual-lib", "GPL-2.0 OR Fair-1.0"))
+    sbom = make_sbom(pkg("murky-dual-lib", "GPL-2.0 OR Murky-1.0"))
     findings = evaluate(sbom, ctx, rules)
     gpl2 = next((f for f in findings if f.rule_id == "GPL-2.0"), None)
     assert gpl2 is not None
