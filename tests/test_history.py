@@ -125,3 +125,41 @@ def test_evaluator_prefers_the_release_over_declared_licence_and_name_rules(rule
     assert "redis/blob/7.4.0/LICENSE.txt" in critical[0].evidence[0]
     # 8.0 added AGPL-3.0, which allows a managed service.
     assert all(f.severity != "critical" for f in findings("8.0.0"))
+
+
+@pytest.mark.parametrize(
+    ("name", "version", "expected"),
+    [
+        # A pre-release can predate the licence of the release it leads to.
+        ("redis", "8.0-rc1", "RSALv2 OR SSPL-1.0"),
+        ("redis", "5:8.0~rc1-1~deb12", "RSALv2 OR SSPL-1.0"),
+        ("terraform", "1.6.0-alpha20230719", "MPL-2.0"),
+        ("terraform", "1.6.0-alpha20230816", "BUSL-1.1"),
+        ("grafana", "8.0.0-beta1", "AGPL-3.0"),
+        ("terraform", "1.6.0-dev", "UNRECOGNIZED-LICENSE"),  # no such tag: not guessed
+        ("terraform", "1.8.0-rc1", "BUSL-1.1"),  # the same licence on both sides
+    ],
+)
+def test_prereleases_use_their_own_tag(name, version, expected):
+    assert licence(name, version) == expected
+
+
+@pytest.mark.parametrize(
+    ("version", "day", "expected"),
+    [
+        ("23.11.1", date(2025, 11, 21), "FSL-1.0-ALv2"),
+        ("23.11.1", date(2025, 11, 22), "Apache-2.0"),  # two years after its release
+        ("24.1.0", date(2026, 1, 15), "FSL-1.0-ALv2"),
+        ("24.1.0", date(2026, 1, 16), "Apache-2.0"),
+        ("24.4.0", date(2026, 4, 1), "FSL-1.1-ALv2"),
+        ("24.11.0", TODAY, "Apache-2.0"),
+    ],
+)
+def test_fsl_version_and_conversion(version, day, expected):
+    package = Package(name="sentry", version=version, ecosystem="pip", source="test")
+    assert release_license(package, day).license_id == expected
+
+
+def test_every_fsl_entry_has_a_conversion_date():
+    entries = [e for p in _products().values() for e in p["releases"] if "FSL" in e["license"]]
+    assert entries and all(e["change_date"] and e["change_license"] for e in entries)

@@ -6,8 +6,12 @@ For every stable release tag of each product below, fetch the licence file AT
 THAT TAG from GitHub, classify its text, and run-length encode the result over
 the sorted versions. Nothing in the output is typed in by hand: relicensing
 dates remembered by people are wrong often enough (HashiCorp backported BSL to
-Vault 1.13.13 and Consul 1.16.4 while Vault 1.14.8 stayed MPL) that only the
-file shipped in the tag is worth trusting.
+Vault 1.13.13 while the later-numbered 1.14.8 stayed MPL) that only the file
+shipped in the tag is worth trusting.
+
+Pre-releases are recorded one by one where the release before and the release
+after them have different licences (terraform 1.6.0-alpha20230719 is MPL, 1.6.0
+is BUSL): their number alone does not say which side they are on.
 
     python scripts/license_history.py            # needs `gh auth login`
 
@@ -24,6 +28,8 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
+
+from obligo.license_db.history import parse_version
 
 OUT = Path(__file__).parent.parent / "obligo" / "license_db" / "license_history.yaml"
 
@@ -87,8 +93,8 @@ def _classify(text: str) -> str | None:
         r"Licensed Work:|variously licensed under the Business Source|governed by the Business Source"
     ):
         return "BUSL-1.1"
-    if has("Functional Source License"):
-        return "FSL-1.1-ALv2"
+    if fsl := has(r"Functional Source License, Version (1\.\d), Apache 2\.0"):
+        return f"FSL-{fsl[1]}-ALv2"
     if has("Server Side Public License"):
         return "SSPL-1.0"
     if has("Commons Clause"):
@@ -193,6 +199,36 @@ def _tags(repo: str) -> dict[str, date]:
     return dates
 
 
+def _anniversary(day: date, years: int) -> str:
+    if (day.month, day.day) == (2, 29):
+        day = day.replace(month=3, day=1)
+    return day.replace(year=day.year + years).isoformat()
+
+
+_PRE_RE = r"(\d+\.\d+(?:\.\d+)?)([-.]?(?:alpha|beta|rc|m\d|preview|dev|pre|snapshot)[\w.-]*)$"
+
+
+def _prereleases(
+    repo: str, tag_re: str, dates: dict[str, date], files: list[str], runs: list[dict]
+):
+    """{version, license, source} of each pre-release between two licences."""
+    prefix = tag_re.split("(", 1)[0]
+    ends = [(parse_version(run["from"]) or (0,) * 4, run["key"]["license"]) for run in runs]
+    found = []
+    for tag in sorted(dates):
+        m = re.match(prefix + _PRE_RE, tag, re.I)
+        if not m or m[2].endswith("-int"):  # Redis's internal test builds
+            continue
+        base = parse_version(m[1]) or (0,) * 4
+        before = [lic for low, lic in ends if low < base]
+        upto = [lic for low, lic in ends if low <= base]
+        if before and before[-1] != upto[-1] and (fact := _inspect(repo, tag, None, files)):
+            found.append(
+                {"version": m[1] + m[2], "license": fact["license"], "source": fact["source"]}
+            )
+    return found
+
+
 def _inspect(repo: str, tag: str, published: date | None, files: list[str]) -> dict | None:
     result = None
     for path in files:
@@ -208,6 +244,13 @@ def _inspect(repo: str, tag: str, published: date | None, files: list[str]) -> d
                 "license": license_id,
                 "source": f"https://github.com/{repo}/blob/{tag}/{path}",
             }
+        if license_id.startswith("FSL-"):
+            # "effective on the second anniversary of the date we make the
+            # Software available"
+            if published and re.search(r"second anniversary\s+of\s+the\s+date\s+we\s+make", text):
+                result["change_date"] = _anniversary(published, 2)
+                result["change_license"] = "Apache-2.0"
+            break
         if license_id != "BUSL-1.1" or result["license"] != "BUSL-1.1":
             break
         explicit = re.search(r"Change Date:\s*(\d{4}-\d{2}-\d{2})", text)
@@ -215,10 +258,7 @@ def _inspect(repo: str, tag: str, published: date | None, files: list[str]) -> d
         if explicit:
             result["change_date"] = explicit.group(1)
         elif re.search(r"Change Date:\s*Four years from the date", text) and published:
-            day = published
-            if (day.month, day.day) == (2, 29):
-                day = day.replace(month=3, day=1)
-            result["change_date"] = day.replace(year=day.year + 4).isoformat()
+            result["change_date"] = _anniversary(published, 4)
         if change_license:
             result["change_license"] = change_license
             result["source"] = f"https://github.com/{repo}/blob/{tag}/{path}"
@@ -232,8 +272,9 @@ def main() -> int:
         "# Licence of each release, read from the licence file in that release's git tag.",
         "# `from`/`through` are the first and last release checked in a run of identical",
         "# results; `source` is the licence file at `from`. `change_date` on a BUSL-1.1",
-        "# entry is the date it converts to `change_license`: the explicit date in the",
-        "# file, or publication date + 4 years where the file says so (HashiCorp).",
+        "# or FSL entry is the date it converts to `change_license`: the explicit date in",
+        "# the file, or publication date + 4 years (HashiCorp) or + 2 years (FSL) where",
+        "# the file says so. `prereleases` lists those between two different licences.",
         f"generated: {date.today().isoformat()}",
         "products:",
     ]
@@ -279,6 +320,12 @@ def main() -> int:
             lines.append(
                 "      - {" + ", ".join(f"{k}: {json.dumps(v)}" for k, v in fields.items()) + "}"
             )
+        if early := _prereleases(repo, tag_re, dates, files, runs):
+            lines.append("    prereleases:")
+            lines += [
+                "      - {" + ", ".join(f"{k}: {json.dumps(v)}" for k, v in fields.items()) + "}"
+                for fields in early
+            ]
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     return 0
 

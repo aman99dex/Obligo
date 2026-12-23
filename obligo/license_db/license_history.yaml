@@ -2,9 +2,10 @@
 # Licence of each release, read from the licence file in that release's git tag.
 # `from`/`through` are the first and last release checked in a run of identical
 # results; `source` is the licence file at `from`. `change_date` on a BUSL-1.1
-# entry is the date it converts to `change_license`: the explicit date in the
-# file, or publication date + 4 years where the file says so (HashiCorp).
-generated: 2026-12-23
+# or FSL entry is the date it converts to `change_license`: the explicit date in
+# the file, or publication date + 4 years (HashiCorp) or + 2 years (FSL) where
+# the file says so. `prereleases` lists those between two different licences.
+generated: 2026-12-24
 products:
   - product: Redis
     names: ["redis", "redis-server", "redis-tools"]
@@ -14,6 +15,15 @@ products:
       - {from: "1.3.6", through: "7.2.17", license: "BSD-3-Clause", source: "https://github.com/redis/redis/blob/1.3.6/COPYING"}
       - {from: "7.4.0", through: "7.4.12", license: "RSALv2 OR SSPL-1.0", source: "https://github.com/redis/redis/blob/7.4.0/LICENSE.txt"}
       - {from: "8.0.0", through: "8.12.2", license: "RSALv2 OR SSPL-1.0 OR AGPL-3.0", source: "https://github.com/redis/redis/blob/8.0.0/LICENSE.txt"}
+    prereleases:
+      - {version: "7.4-rc1", license: "RSALv2 OR SSPL-1.0", source: "https://github.com/redis/redis/blob/7.4-rc1/LICENSE.txt"}
+      - {version: "7.4-rc2", license: "RSALv2 OR SSPL-1.0", source: "https://github.com/redis/redis/blob/7.4-rc2/LICENSE.txt"}
+      - {version: "8.0-m01", license: "RSALv2 OR SSPL-1.0", source: "https://github.com/redis/redis/blob/8.0-m01/LICENSE.txt"}
+      - {version: "8.0-m02", license: "RSALv2 OR SSPL-1.0", source: "https://github.com/redis/redis/blob/8.0-m02/LICENSE.txt"}
+      - {version: "8.0-m03", license: "RSALv2 OR SSPL-1.0", source: "https://github.com/redis/redis/blob/8.0-m03/LICENSE.txt"}
+      - {version: "8.0-m04", license: "RSALv2 OR SSPL-1.0", source: "https://github.com/redis/redis/blob/8.0-m04/LICENSE.txt"}
+      - {version: "8.0-rc1", license: "RSALv2 OR SSPL-1.0", source: "https://github.com/redis/redis/blob/8.0-rc1/LICENSE.txt"}
+      - {version: "8.0-rc1-int2", license: "RSALv2 OR SSPL-1.0", source: "https://github.com/redis/redis/blob/8.0-rc1-int2/LICENSE.txt"}
   - product: Elasticsearch
     names: ["elasticsearch"]
     ecosystems: ["os", "docker"]
@@ -43,6 +53,11 @@ products:
       - {from: "4.0.4", through: "4.0.28", license: "SSPL-1.0", source: "https://github.com/mongodb/mongo/blob/r4.0.4/LICENSE-Community.txt"}
       - {from: "4.1.0", through: "4.1.4", license: "AGPL-3.0", source: "https://github.com/mongodb/mongo/blob/r4.1.0/GNU-AGPL-3.0.txt"}
       - {from: "4.1.5", through: "9.0.9", license: "SSPL-1.0", source: "https://github.com/mongodb/mongo/blob/r4.1.5/LICENSE-Community.txt"}
+    prereleases:
+      - {version: "3.6.9-rc0", license: "SSPL-1.0", source: "https://github.com/mongodb/mongo/blob/r3.6.9-rc0/LICENSE-Community.txt"}
+      - {version: "4.0.4-rc0", license: "SSPL-1.0", source: "https://github.com/mongodb/mongo/blob/r4.0.4-rc0/LICENSE-Community.txt"}
+      - {version: "4.0.4-rc1", license: "SSPL-1.0", source: "https://github.com/mongodb/mongo/blob/r4.0.4-rc1/LICENSE-Community.txt"}
+      - {version: "4.0.4-rc2", license: "SSPL-1.0", source: "https://github.com/mongodb/mongo/blob/r4.0.4-rc2/LICENSE-Community.txt"}
   - product: Grafana
     names: ["grafana", "github.com/grafana/grafana"]
     ecosystems: ["os", "docker", "go"]
@@ -50,6 +65,10 @@ products:
     releases:
       - {from: "6.1.0", through: "7.5.17", license: "Apache-2.0", source: "https://github.com/grafana/grafana/blob/v6.1.0/LICENSE"}
       - {from: "8.0.0", through: "13.4.1", license: "AGPL-3.0", source: "https://github.com/grafana/grafana/blob/v8.0.0/LICENSE"}
+    prereleases:
+      - {version: "8.0.0-beta1", license: "AGPL-3.0", source: "https://github.com/grafana/grafana/blob/v8.0.0-beta1/LICENSE"}
+      - {version: "8.0.0-beta2", license: "AGPL-3.0", source: "https://github.com/grafana/grafana/blob/v8.0.0-beta2/LICENSE"}
+      - {version: "8.0.0-beta3", license: "AGPL-3.0", source: "https://github.com/grafana/grafana/blob/v8.0.0-beta3/LICENSE"}
   - product: Terraform
     names: ["terraform", "github.com/hashicorp/terraform"]
     ecosystems: ["os", "docker", "go"]
@@ -136,6 +155,14 @@ products:
       - {from: "1.17.1", through: "1.17.1", license: "BUSL-1.1", change_date: "2030-10-28", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.17.1/LICENSE"}
       - {from: "1.17.2", through: "1.17.2", license: "BUSL-1.1", change_date: "2030-11-11", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.17.2/LICENSE"}
       - {from: "1.17.3", through: "1.17.3", license: "BUSL-1.1", change_date: "2030-12-02", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.17.3/LICENSE"}
+    prereleases:
+      - {version: "1.6.0-alpha20230719", license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.6.0-alpha20230719/LICENSE"}
+      - {version: "1.6.0-alpha20230802", license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.6.0-alpha20230802/LICENSE"}
+      - {version: "1.6.0-alpha20230816", license: "BUSL-1.1", source: "https://github.com/hashicorp/terraform/blob/v1.6.0-alpha20230816/LICENSE"}
+      - {version: "1.6.0-beta1", license: "BUSL-1.1", source: "https://github.com/hashicorp/terraform/blob/v1.6.0-beta1/LICENSE"}
+      - {version: "1.6.0-beta2", license: "BUSL-1.1", source: "https://github.com/hashicorp/terraform/blob/v1.6.0-beta2/LICENSE"}
+      - {version: "1.6.0-beta3", license: "BUSL-1.1", source: "https://github.com/hashicorp/terraform/blob/v1.6.0-beta3/LICENSE"}
+      - {version: "1.6.0-rc1", license: "BUSL-1.1", source: "https://github.com/hashicorp/terraform/blob/v1.6.0-rc1/LICENSE"}
   - product: Vault
     names: ["vault", "github.com/hashicorp/vault"]
     ecosystems: ["os", "docker", "go"]
@@ -198,6 +225,8 @@ products:
       - {from: "2.2.1", through: "2.2.1", license: "BUSL-1.1", change_date: "2030-10-22", change_license: "MPL-2.0", source: "https://github.com/hashicorp/vault/blob/v2.2.1/LICENSE"}
       - {from: "2.2.2", through: "2.2.2", license: "BUSL-1.1", change_date: "2030-11-12", change_license: "MPL-2.0", source: "https://github.com/hashicorp/vault/blob/v2.2.2/LICENSE"}
       - {from: "2.2.3", through: "2.2.3", license: "BUSL-1.1", change_date: "2030-12-21", change_license: "MPL-2.0", source: "https://github.com/hashicorp/vault/blob/v2.2.3/LICENSE"}
+    prereleases:
+      - {version: "1.14.0-rc1", license: "MPL-2.0", source: "https://github.com/hashicorp/vault/blob/v1.14.0-rc1/LICENSE"}
   - product: Consul
     names: ["consul", "github.com/hashicorp/consul"]
     ecosystems: ["os", "docker", "go"]
@@ -250,6 +279,8 @@ products:
       - {from: "2.0.4", through: "2.0.4", license: "BUSL-1.1", change_date: "2030-09-10", change_license: "MPL-2.0", source: "https://github.com/hashicorp/consul/blob/v2.0.4/LICENSE"}
       - {from: "2.1.0", through: "2.1.0", license: "BUSL-1.1", change_date: "2030-10-22", change_license: "MPL-2.0", source: "https://github.com/hashicorp/consul/blob/v2.1.0/LICENSE"}
       - {from: "2.1.1", through: "2.1.1", license: "BUSL-1.1", change_date: "2030-12-01", change_license: "MPL-2.0", source: "https://github.com/hashicorp/consul/blob/v2.1.1/LICENSE"}
+    prereleases:
+      - {version: "1.16.0-rc1", license: "MPL-2.0", source: "https://github.com/hashicorp/consul/blob/v1.16.0-rc1/LICENSE"}
   - product: Nomad
     names: ["nomad", "github.com/hashicorp/nomad"]
     ecosystems: ["os", "docker", "go"]
@@ -308,6 +339,9 @@ products:
       - {from: "2.0.7", through: "2.0.7", license: "BUSL-1.1", change_date: "2030-09-18", change_license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v2.0.7/LICENSE"}
       - {from: "2.1.0", through: "2.1.0", license: "BUSL-1.1", change_date: "2030-10-28", change_license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v2.1.0/LICENSE"}
       - {from: "2.1.1", through: "2.1.1", license: "BUSL-1.1", change_date: "2030-10-29", change_license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v2.1.1/LICENSE"}
+    prereleases:
+      - {version: "1.6.0-beta.1", license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v1.6.0-beta.1/LICENSE"}
+      - {version: "1.6.0-rc.1", license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v1.6.0-rc.1/LICENSE"}
   - product: Packer
     names: ["packer", "github.com/hashicorp/packer"]
     ecosystems: ["os", "docker", "go"]
@@ -418,6 +452,46 @@ products:
       - {from: "24.1.7", through: "24.1.35", license: "CockroachDB-Software-License", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.7/LICENSE"}
       - {from: "24.2.0", through: "24.2.4", license: "BUSL-1.1", change_date: "2027-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.0/licenses/BSL.txt"}
       - {from: "24.2.5", through: "26.2.15", license: "CockroachDB-Software-License", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.5/LICENSE"}
+    prereleases:
+      - {version: "19.2.0-alpha.00000000", license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-alpha.00000000/LICENSE"}
+      - {version: "19.2.0-alpha.20190606", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-alpha.20190606/licenses/BSL.txt"}
+      - {version: "19.2.0-alpha.20190701", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-alpha.20190701/licenses/BSL.txt"}
+      - {version: "19.2.0-alpha.20190805", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-alpha.20190805/licenses/BSL.txt"}
+      - {version: "19.2.0-beta.20190930", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-beta.20190930/licenses/BSL.txt"}
+      - {version: "19.2.0-beta.20191014", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-beta.20191014/licenses/BSL.txt"}
+      - {version: "19.2.0-rc.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-rc.1/licenses/BSL.txt"}
+      - {version: "19.2.0-rc.2", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-rc.2/licenses/BSL.txt"}
+      - {version: "19.2.0-rc.3", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-rc.3/licenses/BSL.txt"}
+      - {version: "19.2.0-rc.4", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-rc.4/licenses/BSL.txt"}
+      - {version: "23.2.0-alpha.00000000", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.00000000/licenses/BSL.txt"}
+      - {version: "23.2.0-alpha.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.1/licenses/BSL.txt"}
+      - {version: "23.2.0-alpha.2", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.2/licenses/BSL.txt"}
+      - {version: "23.2.0-alpha.3", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.3/licenses/BSL.txt"}
+      - {version: "23.2.0-alpha.4", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.4/licenses/BSL.txt"}
+      - {version: "23.2.0-alpha.5", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.5/licenses/BSL.txt"}
+      - {version: "23.2.0-alpha.6", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.6/licenses/BSL.txt"}
+      - {version: "23.2.0-alpha.7", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.7/licenses/BSL.txt"}
+      - {version: "23.2.0-beta.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-beta.1/licenses/BSL.txt"}
+      - {version: "23.2.0-beta.2", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-beta.2/licenses/BSL.txt"}
+      - {version: "23.2.0-beta.3", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-beta.3/licenses/BSL.txt"}
+      - {version: "23.2.0-rc.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-rc.1/licenses/BSL.txt"}
+      - {version: "23.2.0-rc.2", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-rc.2/licenses/BSL.txt"}
+      - {version: "24.1.0-alpha.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-alpha.1/licenses/BSL.txt"}
+      - {version: "24.1.0-alpha.2", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-alpha.2/licenses/BSL.txt"}
+      - {version: "24.1.0-alpha.3", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-alpha.3/licenses/BSL.txt"}
+      - {version: "24.1.0-alpha.4", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-alpha.4/licenses/BSL.txt"}
+      - {version: "24.1.0-alpha.5", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-alpha.5/licenses/BSL.txt"}
+      - {version: "24.1.0-beta.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-beta.1/licenses/BSL.txt"}
+      - {version: "24.1.0-beta.2", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-beta.2/licenses/BSL.txt"}
+      - {version: "24.1.0-beta.3", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-beta.3/licenses/BSL.txt"}
+      - {version: "24.1.0-rc.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-rc.1/licenses/BSL.txt"}
+      - {version: "24.1.0-rc.2", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-rc.2/licenses/BSL.txt"}
+      - {version: "24.2.0-alpha.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.0-alpha.1/licenses/BSL.txt"}
+      - {version: "24.2.0-alpha.2", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.0-alpha.2/licenses/BSL.txt"}
+      - {version: "24.2.0-beta.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.0-beta.1/licenses/BSL.txt"}
+      - {version: "24.2.0-beta.2", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.0-beta.2/licenses/BSL.txt"}
+      - {version: "24.2.0-beta.3", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.0-beta.3/licenses/BSL.txt"}
+      - {version: "24.2.0-rc.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.0-rc.1/licenses/BSL.txt"}
   - product: Sentry
     names: ["sentry"]
     ecosystems: ["pip"]
@@ -486,7 +560,72 @@ products:
       - {from: "23.10.0", through: "23.10.0", license: "BUSL-1.1", change_date: "2026-10-16", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/23.10.0/LICENSE"}
       - {from: "23.10.1", through: "23.10.1", license: "BUSL-1.1", change_date: "2026-10-20", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/23.10.1/LICENSE"}
       - {from: "23.11.0", through: "23.11.0", license: "BUSL-1.1", change_date: "2026-11-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/23.11.0/LICENSE"}
-      - {from: "23.11.1", through: "26.12.2", license: "FSL-1.1-ALv2", source: "https://github.com/getsentry/sentry/blob/23.11.1/LICENSE.md"}
+      - {from: "23.11.1", through: "23.11.1", license: "FSL-1.0-ALv2", change_date: "2025-11-22", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/23.11.1/LICENSE.md"}
+      - {from: "23.11.2", through: "23.11.2", license: "FSL-1.0-ALv2", change_date: "2025-11-27", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/23.11.2/LICENSE.md"}
+      - {from: "23.12.0", through: "23.12.0", license: "FSL-1.0-ALv2", change_date: "2025-12-19", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/23.12.0/LICENSE.md"}
+      - {from: "23.12.1", through: "23.12.1", license: "FSL-1.0-ALv2", change_date: "2025-12-21", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/23.12.1/LICENSE.md"}
+      - {from: "24.1.0", through: "24.1.0", license: "FSL-1.0-ALv2", change_date: "2026-01-16", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.1.0/LICENSE.md"}
+      - {from: "24.1.1", through: "24.1.1", license: "FSL-1.0-ALv2", change_date: "2026-01-26", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.1.1/LICENSE.md"}
+      - {from: "24.1.2", through: "24.1.2", license: "FSL-1.0-ALv2", change_date: "2026-02-08", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.1.2/LICENSE.md"}
+      - {from: "24.2.0", through: "24.2.0", license: "FSL-1.0-ALv2", change_date: "2026-02-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.2.0/LICENSE.md"}
+      - {from: "24.3.0", through: "24.3.0", license: "FSL-1.1-ALv2", change_date: "2026-03-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.3.0/LICENSE.md"}
+      - {from: "24.4.0", through: "24.4.0", license: "FSL-1.1-ALv2", change_date: "2026-04-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.4.0/LICENSE.md"}
+      - {from: "24.4.1", through: "24.4.1", license: "FSL-1.1-ALv2", change_date: "2026-04-18", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.4.1/LICENSE.md"}
+      - {from: "24.4.2", through: "24.4.2", license: "FSL-1.1-ALv2", change_date: "2026-04-30", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.4.2/LICENSE.md"}
+      - {from: "24.5.0", through: "24.5.0", license: "FSL-1.1-ALv2", change_date: "2026-05-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.5.0/LICENSE.md"}
+      - {from: "24.5.1", through: "24.5.1", license: "FSL-1.1-ALv2", change_date: "2026-06-04", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.5.1/LICENSE.md"}
+      - {from: "24.6.0", through: "24.6.0", license: "FSL-1.1-ALv2", change_date: "2026-06-18", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.6.0/LICENSE.md"}
+      - {from: "24.7.0", through: "24.7.0", license: "FSL-1.1-ALv2", change_date: "2026-07-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.7.0/LICENSE.md"}
+      - {from: "24.7.1", through: "24.7.1", license: "FSL-1.1-ALv2", change_date: "2026-07-23", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.7.1/LICENSE.md"}
+      - {from: "24.8.0", through: "24.8.0", license: "FSL-1.1-ALv2", change_date: "2026-08-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.8.0/LICENSE.md"}
+      - {from: "24.9.0", through: "24.9.0", license: "FSL-1.1-ALv2", change_date: "2026-09-16", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.9.0/LICENSE.md"}
+      - {from: "24.10.0", through: "24.10.0", license: "FSL-1.1-ALv2", change_date: "2026-10-17", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.10.0/LICENSE.md"}
+      - {from: "24.11.0", through: "24.11.0", license: "FSL-1.1-ALv2", change_date: "2026-11-19", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.11.0/LICENSE.md"}
+      - {from: "24.11.1", through: "24.11.1", license: "FSL-1.1-ALv2", change_date: "2026-11-26", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.11.1/LICENSE.md"}
+      - {from: "24.11.2", through: "24.11.2", license: "FSL-1.1-ALv2", change_date: "2026-12-11", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.11.2/LICENSE.md"}
+      - {from: "24.12.0", through: "24.12.0", license: "FSL-1.1-ALv2", change_date: "2026-12-17", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.12.0/LICENSE.md"}
+      - {from: "24.12.1", through: "24.12.1", license: "FSL-1.1-ALv2", change_date: "2026-12-21", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.12.1/LICENSE.md"}
+      - {from: "24.12.2", through: "24.12.2", license: "FSL-1.1-ALv2", change_date: "2027-01-14", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/24.12.2/LICENSE.md"}
+      - {from: "25.1.0", through: "25.1.0", license: "FSL-1.1-ALv2", change_date: "2027-01-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/25.1.0/LICENSE.md"}
+      - {from: "25.2.0", through: "25.2.0", license: "FSL-1.1-ALv2", change_date: "2027-02-18", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/25.2.0/LICENSE.md"}
+      - {from: "25.3.0", through: "25.3.0", license: "FSL-1.1-ALv2", change_date: "2027-03-17", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/25.3.0/LICENSE.md"}
+      - {from: "25.4.0", through: "25.4.0", license: "FSL-1.1-ALv2", change_date: "2027-04-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/25.4.0/LICENSE.md"}
+      - {from: "25.5.0", through: "25.5.0", license: "FSL-1.1-ALv2", change_date: "2027-05-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/25.5.0/LICENSE.md"}
+      - {from: "25.5.1", through: "25.5.1", license: "FSL-1.1-ALv2", change_date: "2027-05-21", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/25.5.1/LICENSE.md"}
+      - {from: "25.6.0", through: "25.6.0", license: "FSL-1.1-ALv2", change_date: "2027-06-18", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/25.6.0/LICENSE.md"}
+      - {from: "25.6.1", through: "25.6.1", license: "FSL-1.1-ALv2", change_date: "2027-06-20", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/25.6.1/LICENSE.md"}
+      - {from: "25.6.2", through: "25.6.2", license: "FSL-1.1-ALv2", change_date: "2027-06-30", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/25.6.2/LICENSE.md"}
+      - {from: "25.7.0", through: "25.7.0", license: "FSL-1.1-ALv2", change_date: "2027-07-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/25.7.0/LICENSE.md"}
+      - {from: "25.8.0", through: "25.8.0", license: "FSL-1.1-ALv2", change_date: "2027-08-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/25.8.0/LICENSE.md"}
+      - {from: "25.9.0", through: "25.9.0", license: "FSL-1.1-ALv2", change_date: "2027-09-16", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/25.9.0/LICENSE.md"}
+      - {from: "25.10.0", through: "25.10.0", license: "FSL-1.1-ALv2", change_date: "2027-10-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/25.10.0/LICENSE.md"}
+      - {from: "25.11.0", through: "25.11.0", license: "FSL-1.1-ALv2", change_date: "2027-11-17", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/25.11.0/LICENSE.md"}
+      - {from: "25.11.1", through: "25.11.1", license: "FSL-1.1-ALv2", change_date: "2027-12-01", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/25.11.1/LICENSE.md"}
+      - {from: "25.12.0", through: "25.12.0", license: "FSL-1.1-ALv2", change_date: "2027-12-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/25.12.0/LICENSE.md"}
+      - {from: "25.12.1", through: "25.12.1", license: "FSL-1.1-ALv2", change_date: "2027-12-23", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/25.12.1/LICENSE.md"}
+      - {from: "26.1.0", through: "26.1.0", license: "FSL-1.1-ALv2", change_date: "2028-01-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.1.0/LICENSE.md"}
+      - {from: "26.2.0", through: "26.2.0", license: "FSL-1.1-ALv2", change_date: "2028-02-18", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.2.0/LICENSE.md"}
+      - {from: "26.2.1", through: "26.2.1", license: "FSL-1.1-ALv2", change_date: "2028-02-21", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.2.1/LICENSE.md"}
+      - {from: "26.3.0", through: "26.3.0", license: "FSL-1.1-ALv2", change_date: "2028-03-16", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.3.0/LICENSE.md"}
+      - {from: "26.3.1", through: "26.3.1", license: "FSL-1.1-ALv2", change_date: "2028-03-17", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.3.1/LICENSE.md"}
+      - {from: "26.4.0", through: "26.4.0", license: "FSL-1.1-ALv2", change_date: "2028-04-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.4.0/LICENSE.md"}
+      - {from: "26.4.1", through: "26.4.1", license: "FSL-1.1-ALv2", change_date: "2028-04-22", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.4.1/LICENSE.md"}
+      - {from: "26.4.2", through: "26.4.2", license: "FSL-1.1-ALv2", change_date: "2028-05-05", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.4.2/LICENSE.md"}
+      - {from: "26.5.0", through: "26.5.0", license: "FSL-1.1-ALv2", change_date: "2028-05-18", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.5.0/LICENSE.md"}
+      - {from: "26.5.1", through: "26.5.1", license: "FSL-1.1-ALv2", change_date: "2028-05-27", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.5.1/LICENSE.md"}
+      - {from: "26.5.2", through: "26.5.2", license: "FSL-1.1-ALv2", change_date: "2028-06-02", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.5.2/LICENSE.md"}
+      - {from: "26.6.0", through: "26.6.0", license: "FSL-1.1-ALv2", change_date: "2028-06-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.6.0/LICENSE.md"}
+      - {from: "26.7.0", through: "26.7.0", license: "FSL-1.1-ALv2", change_date: "2028-07-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.7.0/LICENSE.md"}
+      - {from: "26.7.1", through: "26.7.1", license: "FSL-1.1-ALv2", change_date: "2028-07-23", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.7.1/LICENSE.md"}
+      - {from: "26.7.2", through: "26.7.2", license: "FSL-1.1-ALv2", change_date: "2028-07-28", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.7.2/LICENSE.md"}
+      - {from: "26.8.0", through: "26.8.0", license: "FSL-1.1-ALv2", change_date: "2028-08-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.8.0/LICENSE.md"}
+      - {from: "26.9.0", through: "26.9.0", license: "FSL-1.1-ALv2", change_date: "2028-09-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.9.0/LICENSE.md"}
+      - {from: "26.10.0", through: "26.10.0", license: "FSL-1.1-ALv2", change_date: "2028-10-16", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.10.0/LICENSE.md"}
+      - {from: "26.10.1", through: "26.10.1", license: "FSL-1.1-ALv2", change_date: "2028-10-28", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.10.1/LICENSE.md"}
+      - {from: "26.11.0", through: "26.11.0", license: "FSL-1.1-ALv2", change_date: "2028-11-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.11.0/LICENSE.md"}
+      - {from: "26.12.0", through: "26.12.0", license: "FSL-1.1-ALv2", change_date: "2028-12-15", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.12.0/LICENSE.md"}
+      - {from: "26.12.1", through: "26.12.1", license: "FSL-1.1-ALv2", change_date: "2028-12-18", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.12.1/LICENSE.md"}
+      - {from: "26.12.2", through: "26.12.2", license: "FSL-1.1-ALv2", change_date: "2028-12-23", change_license: "Apache-2.0", source: "https://github.com/getsentry/sentry/blob/26.12.2/LICENSE.md"}
   - product: MaxScale
     names: ["maxscale"]
     ecosystems: ["os", "docker"]

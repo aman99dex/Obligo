@@ -344,6 +344,22 @@
         Obtain a license key and check its limits against your deployment.
   references: ["https://github.com/cockroachdb/cockroach/blob/v24.3.0/LICENSE"]
 
+- id: FSL-1.0-ALv2
+  name: "Functional Source License 1.0, Apache 2.0 Change License"
+  risk_tier: commercial
+  package_patterns: []
+  violations:
+    - condition:
+        you_compete_with_vendor: true
+      severity: critical
+      message: >
+        FSL-1.0 forbids a Competing Use: offering the software in a
+        commercial product or service that competes with the vendor's.
+      remediation: >
+        Purchase a commercial license, or use a release older than two
+        years: each release becomes Apache-2.0 on its second anniversary.
+  references: ["https://github.com/getsentry/sentry/blob/23.11.1/LICENSE.md"]
+
 - id: FSL-1.1-ALv2
   name: "Functional Source License 1.1, Apache 2.0 Future License"
   risk_tier: commercial

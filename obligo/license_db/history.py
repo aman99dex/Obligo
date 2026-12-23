@@ -16,20 +16,24 @@ from typing import NamedTuple
 
 import yaml
 
+from obligo.core.license_normalize import UNRECOGNIZED_LICENSE
 from obligo.core.sbom import Package
 
 _DATA = Path(__file__).parent / "license_history.yaml"
+_PRERELEASE_RE = re.compile(
+    r"[-.~_+]?(alpha|beta|rc|pre|dev|snapshot|milestone|nightly|canary|m\d|a\d|b\d)", re.I
+)
 _VERSION_RE = re.compile(r"^(?:\d+:)?[vr]?(\d+(?:\.\d+){0,3})(.*)$")  # deb epoch, v/r prefix
 
 
 class ReleaseLicense(NamedTuple):
     license_id: str  # normalized expression in force today
     source: str  # licence file it was read from
-    converted: str | None = None  # set when a BSL change date has passed
+    converted: str | None = None  # set when a BSL or FSL change date has passed
 
 
 def parse_version(text: str | None) -> tuple[int, ...] | None:
-    """Numeric release part of "7.2.4", "v7.2.4", "5:7.2.4-1~deb12" or
+    """Numeric part of "7.2.4", "v7.2.4", "5:7.2.4-1~deb12" or
     "7.2.4-alpine". None when there is none, or it is not a release: Go
     pseudo-versions (v0.0.0-2023...), and "+ent" builds, which ship under a
     commercial contract rather than the public licence file."""
@@ -64,6 +68,34 @@ def effective_license(package: Package) -> str:
     return release.license_id if release else package.license_id
 
 
+def _suffix(version: str | None) -> str:
+    """What follows the numbers, without a distribution's own revision:
+    "~rc1" for "5:8.0~rc1-1~deb12"."""
+    match = _VERSION_RE.match((version or "").strip())
+    return re.sub(r"(-\d|\+).*$", "", match.group(2)) if match else ""
+
+
+def _prerelease_key(version: str | None) -> tuple:
+    return parse_version(version), re.sub(r"[^a-z0-9]", "", _suffix(version).lower())
+
+
+def _prerelease_license(product: dict, package: Package, version: tuple) -> ReleaseLicense:
+    """8.0-rc1 sorts before 8.0.0 but may carry the licence of either side. So:
+    the licence file of that very tag, or what the releases on both sides
+    agree on, or nothing."""
+    for entry in product.get("prereleases") or []:
+        if _prerelease_key(entry["version"]) == _prerelease_key(package.version):
+            return ReleaseLicense(entry["license"], entry["source"])
+    before = [r for r in product["releases"] if r["low"] < version]
+    upto = [r for r in product["releases"] if r["low"] <= version]
+    if before and before[-1]["license"] == upto[-1]["license"]:
+        return ReleaseLicense(before[-1]["license"], before[-1]["source"])
+    return ReleaseLicense(
+        package.license_id or UNRECOGNIZED_LICENSE,
+        "a pre-release between two licences; read the licence file of this exact version",
+    )
+
+
 def release_license(package: Package, today: date | None = None) -> ReleaseLicense | None:
     """None when the product is not in the table or the version is unusable,
     in which case the caller falls back to the declared licence and rules."""
@@ -71,6 +103,8 @@ def release_license(package: Package, today: date | None = None) -> ReleaseLicen
     version = parse_version(package.version)
     if product is None or version is None:
         return None
+    if _PRERELEASE_RE.match(_suffix(package.version)):
+        return _prerelease_license(product, package, version)
     entry = next((r for r in reversed(product["releases"]) if r["low"] <= version), None)
     if entry is None:
         return None
@@ -82,7 +116,7 @@ def release_license(package: Package, today: date | None = None) -> ReleaseLicen
             return ReleaseLicense(
                 entry["change_license"],
                 entry["source"],
-                f"{product['product']} {package.version} was released under BUSL-1.1 and converted "
-                f"to {entry['change_license']} on its Change Date, {changed}.",
+                f"{product['product']} {package.version} was released under {entry['license']} and "
+                f"converted to {entry['change_license']} on its change date, {changed}.",
             )
     return ReleaseLicense(entry["license"], entry["source"])
