@@ -11,6 +11,7 @@ rate-limited reply as "no licence" once poisoned every later scan.
 """
 
 import gzip
+import http.client
 import io
 import json
 import logging
@@ -70,7 +71,7 @@ def fetch(url: str) -> bytes | None:
             if retry_after.isdigit():
                 delay = min(float(retry_after), 15.0)
             error: Exception = exc
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        except (http.client.HTTPException, OSError) as exc:  # URLError is an OSError
             error = exc
         if attempt < _RETRIES - 1:
             time.sleep(delay)
@@ -83,7 +84,7 @@ def fetch_json(url: str) -> dict | None:
         return None
     try:
         parsed = json.loads(data.decode("utf-8", errors="replace"))
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
         raise LookupFailed(f"{url}: not JSON") from exc
     return parsed if isinstance(parsed, dict) else None
 
@@ -233,8 +234,8 @@ def _nuget_license(name: str, version: str) -> str | None:
         return None
     try:
         root = parse_xml(data)
-    except ValueError:
-        return None
+    except ValueError as exc:  # a proxy's login page, not a nuspec
+        raise LookupFailed(f"{base}.nuspec: {exc}") from exc
     declared = root.find("./metadata/license")
     if declared is not None and declared.get("type") == "expression":
         return declared.text
@@ -284,7 +285,9 @@ SUPPORTED = set(_LOOKUPS) | set(_DEPS_DEV_SYSTEMS)
 
 
 def lookup_license(ecosystem: str, name: str, version: str) -> str | None:
-    """Primary registry, then deps.dev when that is silent or unintelligible."""
+    """Primary registry, then deps.dev when that is silent or unintelligible.
+    Raises unless the answer is one both would still give tomorrow: a vague
+    answer from one of them while the other is down must not be cached."""
     raw, failure = None, None
     if primary := _LOOKUPS.get(ecosystem):
         try:
@@ -299,9 +302,10 @@ def lookup_license(ecosystem: str, name: str, version: str) -> str | None:
         except LookupFailed as exc:
             failure = failure or exc
         else:
-            if detected and (raw is None or normalize(detected) != UNRECOGNIZED_LICENSE):
+            if detected and normalize(detected) != UNRECOGNIZED_LICENSE:
                 return detected
-    if raw is None and failure:
+            raw = raw or detected
+    if failure:
         raise failure
     return raw
 

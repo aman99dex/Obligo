@@ -14,7 +14,9 @@ profiles, version ranges and non-default repositories.
 """
 
 import logging
+import os
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
@@ -146,28 +148,32 @@ def parse_pom(data: bytes) -> Pom:
 
 
 def _fetch_pom(group: str, artifact: str, version: str) -> Pom | None:
-    """A published POM. None if the coordinates are unusable or not found."""
+    """A published POM. None if the coordinates are unusable or not found.
+    LookupFailed if what came back is not a POM."""
     if not all(_COORDINATE_RE.fullmatch(c) for c in (group, artifact, version)):
         return None
     relative = f"{group.replace('.', '/')}/{artifact}/{version}/{artifact}-{version}.pom"
     cached = _POM_CACHE / relative
     try:
-        data: bytes | None = cached.read_bytes()
-    except OSError:
-        google = group.startswith(("androidx.", "com.android.", "com.google.android."))
-        data = fetch(f"{_GOOGLE if google else _CENTRAL}/{relative}")
-        if data is None:
-            return None
-        try:
-            cached.parent.mkdir(parents=True, exist_ok=True)
-            cached.write_bytes(data)
-        except OSError:
-            pass
-    try:
-        return parse_pom(data)
-    except ValueError as exc:
-        logger.warning("Ignoring POM %s:%s:%s (%s)", group, artifact, version, exc)
+        return parse_pom(cached.read_bytes())
+    except (OSError, ValueError):  # not cached, or cut short by a crash
+        pass
+    google = group.startswith(("androidx.", "com.android.", "com.google.android."))
+    data = fetch(f"{_GOOGLE if google else _CENTRAL}/{relative}")
+    if data is None:
         return None
+    try:
+        pom = parse_pom(data)
+    except ValueError as exc:
+        raise LookupFailed(f"{relative}: {exc}") from exc
+    temporary = cached.with_suffix(f".{os.getpid()}-{threading.get_ident()}.tmp")
+    try:
+        cached.parent.mkdir(parents=True, exist_ok=True)
+        temporary.write_bytes(data)
+        temporary.replace(cached)  # atomic, like the licence cache
+    except OSError:
+        temporary.unlink(missing_ok=True)
+    return pom
 
 
 def _inherit(child: Pom, parent: Pom) -> Pom:
@@ -201,11 +207,20 @@ def _with_parents(pom: Pom, path: Path | None, root: Path | None, online: bool =
         if parent is None and online:
             group, artifact, version = (pom.interpolate(c) or "" for c in current.parent)
             parent = _fetch_pom(group, artifact, version)
+            if parent is None and root:
+                _warn_missing("parent", [f"{group}:{artifact}:{version}"])
         if parent is None:
             break
         pom = _inherit(pom, parent)
         current, path = parent, parent_file
     return pom
+
+
+def _warn_missing(what: str, coordinates: list[str]) -> None:
+    logger.warning(
+        "Maven: %d %s POM(s) not found on Maven Central, so what they bring in was NOT scanned: %s",
+        len(coordinates), what, ", ".join(coordinates[:5]) + (", ..." if coordinates[5:] else ""),
+    )  # fmt: skip
 
 
 def _managed_versions(pom: Pom, online: bool = True, depth: int = 0) -> dict[str, Dependency]:
@@ -219,7 +234,9 @@ def _managed_versions(pom: Pom, online: bool = True, depth: int = 0) -> dict[str
     for dep in entries:
         if dep.is_bom and dep.version and online and depth < 6:
             bom = _published(dep.group, dep.artifact, dep.version)
-            if bom:
+            if bom is None and depth == 0:
+                _warn_missing("BOM", [f"{dep.key}:{dep.version}"])
+            elif bom:
                 for key, managed in _managed_versions(bom, online, depth + 1).items():
                     table.setdefault(key, managed)
     return table
@@ -260,18 +277,21 @@ def resolve_pom(
 
     direct = [_apply_managed(pom.concrete(d), managed, override=False) for d in pom.dependencies]
     found: dict[str, tuple[str | None, bool]] = {}
+    unresolved: list[str] = []
     # Shipped dependencies first: whatever they reach is shipped, even if a
     # test dependency reaches it too.
     for test_only in (False, True):
-        level = [d for d in direct if (d.scope == "test") == test_only and d.scope != "system"]
+        level = [d for d in direct if (d.scope == "test") == test_only]
         while level and len(found) < _MAX_ARTIFACTS:
             fresh = []
             for dep in level:
                 if dep.key not in found and dep.key not in own_artifacts:
                     concrete = dep.version and _COORDINATE_RE.fullmatch(dep.version)
                     found[dep.key] = (dep.version if concrete else None, test_only)
-                    if concrete:
+                    if concrete and dep.scope != "system":  # a jar on disk has no POM
                         fresh.append(dep)
+                    elif not concrete:
+                        unresolved.append(f"{dep.key}:{dep.version or '?'}")
             if not online:
                 break
             with ThreadPoolExecutor(_WORKERS) as pool:
@@ -279,6 +299,7 @@ def resolve_pom(
             level = []
             for dep, published in zip(fresh, poms, strict=True):
                 if published is None:
+                    unresolved.append(f"{dep.key}:{dep.version}")
                     continue
                 own_managed = _own_managed(published)
                 for raw in published.dependencies:
@@ -290,6 +311,12 @@ def resolve_pom(
                         and not _excluded(child, dep.exclusions)
                     ):
                         level.append(replace(child, exclusions=child.exclusions | dep.exclusions))
+    if not online and found:
+        logger.warning("%s: --offline, so transitive dependencies were NOT scanned", pom_file)
+    elif unresolved:
+        _warn_missing("dependency", unresolved)
+    if len(found) >= _MAX_ARTIFACTS:
+        logger.warning("%s: stopped after %d artifacts", pom_file, _MAX_ARTIFACTS)
     return [(key, version, test_only) for key, (version, test_only) in found.items()]
 
 

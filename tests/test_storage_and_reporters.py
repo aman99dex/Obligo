@@ -161,7 +161,9 @@ def test_remote_package_json_discovery_quotes_paths():
             "cat '/opt/app'\"'\"'s/package.json'": manifest,
         }
     )
-    packages = _remote_package_json_files(client)
+    warnings = []
+    packages = _remote_package_json_files(client, warnings)
+    assert warnings == []
     names = {p.name for p in packages}
     assert names == {"app", "lodash"}
 

@@ -31,6 +31,7 @@ from obligo.core.license_normalize import UNRECOGNIZED_LICENSE, normalize
 from obligo.core.sbom import SBOM, Package
 from obligo.errors import ObligoError
 from obligo.scanner.docker_image import scan_docker_image
+from obligo.scanner.registry import npm_license_field
 
 logger = logging.getLogger(__name__)
 
@@ -225,6 +226,10 @@ def _docker_images(client: paramiko.SSHClient, username: str) -> list[str]:
             "has Docker access) and re-scan."
         )
 
+    if stderr.strip() and not stdout.strip():
+        raise DockerSkipped(
+            f"Docker containers were NOT inspected, `docker ps` failed: {stderr.strip()[:200]}"
+        )
     if not stdout.strip():
         return []
 
@@ -275,33 +280,37 @@ def _system_packages(client: paramiko.SSHClient) -> list[Package]:
     return packages
 
 
-def _remote_package_json_files(client: paramiko.SSHClient) -> list[Package]:
+_MAX_MANIFESTS = 20
+
+
+def _remote_package_json_files(client: paramiko.SSHClient, warnings: list[str]) -> list[Package]:
     find_output = _run(
         client,
         "find /home /opt /srv /var/www -name package.json -not -path '*/node_modules/*' "
-        "2>/dev/null | head -20",
+        f"2>/dev/null | head -{_MAX_MANIFESTS + 1}",
     )
     packages = []
-    for path in [p.strip() for p in find_output.splitlines() if p.strip()]:
+    paths = [p.strip() for p in find_output.splitlines() if p.strip()]
+    if len(paths) > _MAX_MANIFESTS:
+        warnings.append(f"More than {_MAX_MANIFESTS} package.json files, the rest was NOT scanned")
+    for path in paths[:_MAX_MANIFESTS]:
         # shlex.quote, not naive f-string quoting: a filename on a
         # compromised/untrusted remote host containing a single quote would
         # otherwise inject a command into this SSH shell.
         content = _run(client, f"cat {shlex.quote(path)} 2>/dev/null")
         try:
             data = json.loads(content)
-        except json.JSONDecodeError:
+            deps = {**(data.get("dependencies") or {}), **(data.get("devDependencies") or {})}
+        except (ValueError, AttributeError, TypeError, RecursionError):
+            warnings.append(f"{path} could not be read, its dependencies were NOT scanned")
             continue
 
-        deps = {}
-        deps.update(data.get("dependencies", {}))
-        deps.update(data.get("devDependencies", {}))
-
-        own_license = data.get("license")
+        own_license = npm_license_field(data)
         if data.get("name"):
             packages.append(
                 Package(
-                    name=data["name"],
-                    version=data.get("version"),
+                    name=str(data["name"]),
+                    version=str(data["version"]) if data.get("version") else None,
                     raw_license=own_license,
                     license_id=normalize(own_license),
                     ecosystem="npm",
@@ -367,7 +376,9 @@ def scan_ssh(
         logger.info("Connected to %s (%s)", scan_target, os_name)
 
         packages: list[Package] = list(_system_packages(client))
-        packages.extend(_remote_package_json_files(client))
+        if not packages:
+            warnings.append(f"{scan_target}: neither dpkg nor rpm listed any system package")
+        packages.extend(_remote_package_json_files(client, warnings))
 
         try:
             image_refs = _docker_images(client, username)
@@ -392,6 +403,7 @@ def scan_ssh(
                 )
                 continue
             packages.extend(docker_sbom.packages)
+            warnings += [f"{image_ref}: {warning}" for warning in docker_sbom.warnings]
     finally:
         client.close()
 
