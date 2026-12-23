@@ -10,10 +10,14 @@ Added
 - Java: `pom.xml` (parents, properties, `dependencyManagement`, BOMs, transitive dependencies) and
   `gradle.lockfile`.
 - `obligo scan sbom FILE` for CycloneDX and SPDX JSON.
-- Licence by release for 17 relicensed products, read from their git tags, with BSL change dates.
+- Licence by release for 17 relicensed products, read from their git tags, with BSL and FSL change
+  dates. Pre-releases are answered from their own tag.
 - pnpm multi-document, Yarn Berry, `Pipfile.lock`, `pdm.lock`, `go.mod`, NuGet lock and assets files.
 - Development dependencies are judged as internal use, also for Yarn, Cargo and Bundler.
 - npm and NuGet packages without usable licence metadata: the licence file inside the package is read.
+- Requirements files: `-r` and `-c` are followed inside the scanned directory, UTF-16 is read, and git and
+  URL requirements are listed as unknown. Every line a parser does not understand is a warning.
+- F# and Visual Basic projects, `Directory.Build.props`, `GlobalPackageReference`.
 - `--exclude`. Rules for RSALv2, Elastic-1.0, CockroachDB, FSL and 157 permissive licences.
 - An accuracy benchmark with hand-assigned labels (`benchmark/`).
 
@@ -39,7 +43,11 @@ Fixed
 
 - Crashes on Windows, on malformed manifests and on multi-document pnpm lockfiles.
 - SARIF results have locations. SARIF and CycloneDX output validates against the official schemas.
-- Private and workspace package names are no longer sent to public registries.
+- Names the project marks as private (workspace, git, private index) are no longer sent to public
+  registries. [What cannot be told](docs/REFERENCE.md#what-is-read) is listed.
+- A licence text is recognised only if nothing was added to it.
+- Control characters and `::commands::` in package names do not reach the terminal or CI.
+- The GitHub Action installs the code at the ref it is pinned to, instead of the latest release.
 - Shell injection through inputs of the GitHub Action.
 
 ## 0.5.1 — Linux permission fix

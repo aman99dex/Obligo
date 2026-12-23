@@ -80,7 +80,8 @@ KNOWN_LIMITATIONS: list[Limitation] = [
         summary="Version-aware licences cover 17 products",
         detail=(
             "license_history.yaml covers well-known products that changed licence, read from "
-            "their release tags. A product outside it is judged by its declared licence or by "
+            "their release tags. A pre-release between two licences whose tag is not in the data is "
+            "unknown. A product outside it is judged by its declared licence or by "
             "name. Distribution packages with backports carry the upstream version's answer. "
             "Enterprise builds under a separate contract are not covered."
         ),
@@ -110,7 +111,8 @@ KNOWN_LIMITATIONS: list[Limitation] = [
         detail=(
             "Obligo never runs a package manager. Version ranges without a lockfile are reported "
             "as skipped. Maven versions are computed from the POMs, without profiles, "
-            "version ranges or settings.xml repositories."
+            "version ranges or settings.xml repositories. A dependency on a local directory is "
+            "taken for your own code and is not listed."
         ),
     ),
     Limitation(

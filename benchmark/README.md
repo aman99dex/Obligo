@@ -7,8 +7,8 @@ bash benchmark/speed.sh               # time on real repositories
 python benchmark/images.py            # real images; needs syft and `pip install -e ".[dev]"`
 ```
 
-The numbers below are from [a GitHub-hosted runner](https://github.com/aman99dex/Obligo/actions/runs/51433229256)
-on 2026-12-23. Registries change, so a rerun can differ by a package or two.
+The numbers below are from [a GitHub-hosted runner](https://github.com/aman99dex/Obligo/actions/runs/51442370188)
+on 2026-12-23 (UTC). Registries change, so a rerun can differ by a package or two.
 
 ## 1. Which licence does this package have?
 
@@ -16,7 +16,8 @@ on 2026-12-23. Registries change, so a rerun can differ by a package or two.
 source repositories. 81 were chosen because their licence is awkward: dual licences, licences that
 changed between versions, commercial terms, missing or contradicting metadata. Labels were assigned
 by reading the licence file inside the published package or, where it has none, in the upstream
-repository. Each label has its source URL. No tool's output was used.
+repository. Each label has its source URL. No tool's output was used. `sample.py` lists the repositories
+and commits and repeats the draw of the 120.
 
 `fixtures/` has one project per ecosystem with exactly these packages. Every tool starts
 without cached answers. syft runs with all its "search remote licences" options on.
@@ -39,9 +40,9 @@ Correct answers by ecosystem:
 
 | tool | npm | pip | go | cargo | maven | bundler | composer | nuget | time |
 |---|---|---|---|---|---|---|---|---|---|
-| Obligo | 37/39 | 32/36 | 22/23 | 20/22 | 25/26 | 17/18 | 16/16 | 19/21 | 3 s |
-| syft | 36/39 | 30/36 | 19/23 | 0/22 | 25/26 | 0/18 | 16/16 | 0/21 | 23 s |
-| Trivy | 36/39 | 0/36 | 0/23 | 0/22 | not measured | 0/18 | 16/16 | 0/21 | 8 s |
+| Obligo | 37/39 | 32/36 | 22/23 | 20/22 | 25/26 | 17/18 | 16/16 | 19/21 | 5 s |
+| syft | 36/39 | 30/36 | 19/23 | 0/22 | 25/26 | 0/18 | 16/16 | 0/21 | 21 s |
+| Trivy | 36/39 | 0/36 | 0/23 | 0/22 | not measured | 0/18 | 16/16 | 0/21 | 6 s |
 
 Read this before quoting it:
 
@@ -55,6 +56,12 @@ Read this before quoting it:
   [first run](https://github.com/aman99dex/Obligo/actions/runs/51427581466) it scored 97.5% and 82.7%.
   The misses led to reading licence files inside npm and NuGet packages. No rule or alias was added for
   a single package, but these are no longer unseen data.
+
+**A second check on packages it had not seen.** After the improvements above were finished, a separate review pass drew
+49 other packages from the lockfiles of axios, excalidraw, vue, poetry, pydantic, ripgrep, bat, traefik,
+discourse, monica, gson, shiro, zulip and Bravo and read their licence files. 47 could be scored and
+45 were right (95.7%). Most are plain MIT or Apache packages, so this says little about hard cases. It was
+part of the work on this project, not an external audit. The later fixes changed none of the 49 answers.
 
 Where Obligo is wrong: PyPI classifiers that name a family but no version (psycopg2, packaging,
 text-unidecode, docutils), a POM saying "LGPL" without a version (jasperreports), an incomplete gemspec
@@ -86,14 +93,14 @@ case, since it is only asked to judge. For a choice of licences its mildest rati
 
 | repository | packages | first run | cached |
 |---|---|---|---|
-| n8n-io/n8n n8n@1.70.0 | 2552 | 14.4 s | 1.1 s |
-| mastodon/mastodon v4.3.1 | 2166 | 7.6 s | 0.8 s |
-| prometheus/prometheus v3.0.0 | 1964 | 5.6 s | 0.5 s |
-| babel/babel v7.26.0 | 1467 | 9.4 s | 2.2 s |
-| astral-sh/ruff 0.8.0 | 957 | 2.7 s | 0.6 s |
-| jellyfin/jellyfin v10.10.3 | 83 | 0.8 s | 0.5 s |
-| pallets/flask 3.1.0 | 21 | 0.5 s | 0.4 s |
-| apache/kafka 3.9.0 | 16 | 1.0 s | 0.7 s |
+| n8n-io/n8n n8n@1.70.0 | 2552 | 17.5 s | 1.3 s |
+| mastodon/mastodon v4.3.1 | 2166 | 11.3 s | 0.9 s |
+| prometheus/prometheus v3.0.0 | 1964 | 7.6 s | 0.7 s |
+| babel/babel v7.26.0 | 1467 | 10.9 s | 2.6 s |
+| astral-sh/ruff 0.8.0 | 959 | 4.1 s | 0.8 s |
+| jellyfin/jellyfin v10.10.3 | 83 | 1.3 s | 0.6 s |
+| pallets/flask 3.1.0 | 81 | 0.9 s | 0.5 s |
+| apache/kafka 3.9.0 | 16 | 1.8 s | 0.8 s |
 
 Kafka's 16 are not its dependencies: its Gradle build has no lockfile, so Obligo sees little of it and
 prints a warning.

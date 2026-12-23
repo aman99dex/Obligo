@@ -92,3 +92,51 @@ Such ids are now written as a name.
 
 **The benchmark had a wrong label.** Elasticsearch 7.10.2 was labelled Apache-2.0. The licence file
 says only the `-oss` builds are; Obligo had it right. The correction is marked in the data.
+
+## Found by a review of the finished code
+
+A second reviewer went through the new code before release and tried to make it say "clean" wrongly.
+The suite had 345 tests, all green. Every bug here now has a test that fails on the code as it was.
+
+**A `requirements.txt` could scan clean while hiding most of its packages.** `-r other.txt`, git and
+URL requirements, and files saved as UTF-16 by PowerShell were skipped without a word, even with
+`--strict`. The parser kept lines matching `name==version` and dropped the rest. *Why the tests missed
+it:* they fed the parser lines it was written for, and asserted what it found, never what it left out.
+All parsers now report each line they do not understand.
+
+**Shipped GPL packages were filed as development tools.** npm's `devOptional` means "dev *or* optional",
+and was read as dev only. `requirements-docker.txt` and `requirements-latest.txt` matched an
+unanchored pattern for "doc" and "test". *Why missed:* neither rule had a test.
+
+**Private package names still went to public registries**, after the fix described above, for uv and PDM
+git sources, private indexes of pip, Pipenv and uv, and private NuGet feeds. The documentation said
+"never". *Why missed:* the end-to-end test covered npm, where the leak had first been seen. It is now
+a table over all formats, and the documentation says where Obligo cannot know.
+
+**Pre-releases got the licence of the release they lead to.** Redis 8.0-rc1 came out with the AGPL option
+that only 8.0.0 has, and Terraform 1.6.0-alpha20230719 as BUSL although it is MPL. *Why missed:* the
+generator ignored pre-release tags, so nothing in the data contradicted the answer.
+
+**Sentry 23.11.1 to 24.2.0 were called FSL-1.1** (they are FSL-1.0), and no FSL release ever became
+Apache-2.0, which each does two years after its date. *Why missed:* the generator recognised "Functional
+Source License" by title, and the conversion was only modelled for the BSL.
+
+**One registry's outage was cached for 90 days.** With deps.dev down, npm's vague "SEE LICENSE IN ..."
+was stored as the final answer. A login page received instead of a POM was stored too. *Why missed:*
+the tests let every registry fail at once, never one of two.
+
+**MIT plus "no commercial use" was MIT**, and so was the JSON licence ("Good, not Evil"). Texts were
+recognised by their opening words. They are now compared as a whole. *Why missed:* the test texts were
+abbreviated, so they could only test the opening.
+
+**`MIT OR AGPL-3.0 OR something unknown` became AGPL-3.0**, a false critical. A shortcut for one real package
+matched too much.
+
+**A GPL library from Conan or CocoaPods in an SBOM was only a warning**, because packages of unknown type
+were treated as separate programs. *Why missed:* the SBOM fixtures only had supported types.
+
+**Warnings got lost on the way up:** a Maven dependency missing from Central took its own dependencies with
+it, `scan k8s` dropped the warnings of each image, and a cluster with no pods passed `--strict`.
+
+**A package name could move the cursor or issue a GitHub Actions command** (`::stop-commands::`). Escaping
+the markup of the output library, described above, does not cover this.

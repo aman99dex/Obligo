@@ -94,7 +94,7 @@ matches 40 labels and reports the last one as unknown. The labels cite the licen
 the same author as the rules, so take that as a consistency check. Trivy's fixed severity per licence, the usual
 alternative, matches 19.
 
-A first scan of n8n (2,552 packages) takes about 14 s, a repeated one 1 s.
+A first scan of n8n (2,552 packages) takes about 18 s, a repeated one 1 s.
 [Method, all results and every miss](https://github.com/aman99dex/Obligo/blob/main/benchmark/README.md); one command reproduces them.
 
 ## Before you trust a clean scan

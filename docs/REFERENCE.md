@@ -32,20 +32,27 @@ it (default `critical`), **2** usage or tool error, or an incomplete scan with `
 | Ecosystem | Files | If there is no lockfile |
 |---|---|---|
 | npm | `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `yarn.lock` (v1, Berry) | `node_modules` |
-| Python | `uv.lock`, `poetry.lock`, `pdm.lock`, `Pipfile.lock`, pinned `requirements*.txt` | `.venv` |
+| Python | `uv.lock`, `poetry.lock`, `pdm.lock`, `Pipfile.lock`, `*requirements*.txt` with the files they include | `.venv` |
 | Go | `go.mod` | |
 | Rust | `Cargo.lock` | |
 | Ruby | `Gemfile.lock` | |
 | PHP | `composer.lock` | |
-| .NET | `packages.lock.json`, `*.csproj`, `packages.config`, central package versions | `obj/project.assets.json` |
+| .NET | `packages.lock.json`, `*.csproj` (also F#, VB), `packages.config`, central package versions | `obj/project.assets.json` |
 | Java | `pom.xml` with parents, properties, BOM imports and transitive dependencies; `gradle.lockfile` | |
 
 Licences the files do not record come from npm, PyPI, RubyGems, NuGet and Maven Central, then
 from [deps.dev](https://deps.dev), which is the only source for Go and Rust. For npm and NuGet
 packages without usable metadata, the licence file inside the package is read. Answers are cached
 in `~/.obligo/registry-cache.json` for 90 days ("declares none" for 7). Failed lookups are
-reported and never cached. Workspace, git and private-registry packages are never looked up, so
-internal names do not leave the machine. `--offline` sends nothing at all.
+reported and never cached. `--offline` sends nothing at all.
+
+Names of internal packages are kept away from those services as far as the project says which ones
+are internal: workspace members, packages from git, a URL or a path, and packages that the lockfile,
+or a configuration file inside the scanned directory (`.npmrc`, `.yarnrc.yml`, `pyproject.toml`,
+`pip.conf`, `nuget.config`, `Pipfile`), assigns to another registry. They are reported as unknown.
+Obligo **cannot tell** when that is written only in your home directory or in environment variables,
+nor for Maven and Gradle, `go.mod` without `GOPRIVATE`, images, and SBOMs without a `repository_url`.
+There a private name is looked up like any other. Use `--offline` if that matters.
 
 `syft` is needed for `scan docker`, `kubectl` for `scan k8s`, `scancode` for `--deep`.
 `pip install 'obligo[ssh]'` is needed for `scan ssh`.
@@ -118,7 +125,7 @@ GitHub Actions, writing findings to code scanning:
 ```
 
 The repository also contains a composite action (`action.yml`), to be pinned to a release tag
-or commit, and a pre-commit hook with the id `obligo`.
+or commit: it installs the code at that ref, not the latest release. There is also a pre-commit hook with the id `obligo`.
 
 ## Environment variables
 

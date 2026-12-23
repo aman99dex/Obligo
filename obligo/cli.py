@@ -349,7 +349,9 @@ def scan_codebase_cmd(
 
     Reads lockfiles (or what is installed next to them) without running any
     package manager, then asks public registries for the licences those files
-    do not record. Private-registry and git packages are never looked up."""
+    do not record. Packages which the project marks as coming from git or a
+    private registry are not looked up; see docs/REFERENCE.md for what cannot be
+    told, and --offline to send nothing."""
     ctx = _load_context_or_exit(context)
 
     def do_scan():
