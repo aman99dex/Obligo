@@ -128,3 +128,98 @@ def test_licence_id_urls():
     assert normalize("http://opensource.org/licenses/Apache-2.0") == "Apache-2.0"
     assert normalize("https://spdx.org/licenses/BSD-3-Clause.html") == "BSD-3-Clause"
     assert normalize("https://example.com/licenses/MIT") == "UNRECOGNIZED-LICENSE"
+
+
+@pytest.mark.parametrize(
+    "rider",
+    [
+        "禁止商业使用。仅供学习",
+        "Коммерческое использование запрещено",
+        "商用利用不可",
+        "Copyright 2024 某公司 禁止商业使用",
+        "Copyright 2024 Acme. Companies above 10 people pay Acme.",
+        "Copyright 2024 Acme. Others Ask First.",
+        "Copyright 2024 Acme, nur für nichtkommerzielle Nutzung",
+        "Copyright 2024 Acme (Uso Comercial Proibido)",
+        "Copyright holders receive 5 USD monthly from every company.",
+        "See https://example.com/you-must-buy-a-licence",
+        "Anything else",
+        "Academic Research Edition",
+        "1000",
+    ],
+)
+@pytest.mark.parametrize("place", ["top", "middle", "end"])
+def test_a_rider_in_any_language_prevents_the_match(rider, place):
+    text = {
+        "top": f"{rider}\n{MIT}",
+        "middle": MIT.replace(DISCLAIMER, f"{rider}\n\n{DISCLAIMER}"),
+        "end": f"{MIT}\n{rider}\n",
+    }[place]
+    assert identify_license_text(MIT) == "MIT"
+    assert identify_license_text(text) is None
+
+
+def test_a_rider_where_a_name_belongs_prevents_the_match():
+    text = MIT.replace("THE AUTHORS OR COPYRIGHT HOLDERS", "PAYING COMPANIES THAT USE THIS")
+    assert identify_license_text(text) is None
+
+
+@pytest.mark.parametrize(
+    "notice",
+    [
+        "Copyright (c) 2014-present Sebastian McKenzie and other contributors",
+        "Copyright (c) Kevin Mårtensson <kevin@example.com> (github.com/kevva)",
+        "Copyright (c) Facebook, Inc. and its affiliates.",
+        "Copyright © 2015-2016 Studio B12 GmbH. All rights reserved.",
+        "Copyright (c) 2021 typicode",
+        "MIT License\n===========\n\nCopyright 2020 A\nCopyright 2021 B",
+        "My Project\n\nCopyright 2020 A",
+        "Copyright 2020 A\n\nThis software is released under the MIT license:",
+        "*tool contributors listed at <https://github.com/a/tool#contributors>*",
+    ],
+)
+def test_headings_and_notices_do_not_matter(notice):
+    body = MIT.split("Contributors\n\n", 1)[1]
+    assert identify_license_text(f"{notice}\n\n{body}") == "MIT"
+
+
+BSD = """Copyright (c) 2009, A. Person
+All rights reserved.
+
+Redistribution and use{of} in source and binary forms, with or without modification, are permitted
+provided that the following conditions are met:
+
+{b1} Redistributions of source code must retain the above copyright notice, this list of conditions
+and the following disclaimer.
+{b2} Redistributions in binary form must reproduce the above copyright notice, this list of conditions
+and the following disclaimer in the documentation and/or other materials provided with the distribution.
+{b3} {neither} may be used to endorse or promote products derived from this software without specific
+prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL {who} BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
+DAMAGE.
+"""
+
+
+@pytest.mark.parametrize(
+    ("of", "bullets", "neither", "who", "expected"),
+    [
+        ("", "123", "Neither the name of A nor the names of its contributors", "A", "BSD-3-Clause"),
+        ("", "***", "Neither the names of the A Foundation nor the names of project contributors",
+         "THE COPYRIGHT OWNER OR CONTRIBUTORS", "BSD-3-Clause"),
+        (" of this software", "---", "Neither the name of A B nor the names of other contributors", "A",
+         "BSD-3-Clause"),
+        (" for research", "123", "Neither the name of A nor the names of its contributors", "A", None),
+        ("", "123", "Neither the name of A nor the names of its contributors", "NON PAYING USERS", None),
+    ],
+)  # fmt: skip
+def test_wordings_of_the_bsd_licence(of, bullets, neither, who, expected):
+    b1, b2, b3 = (b + "." if b.isdigit() else b for b in bullets)
+    text = BSD.format(of=of, b1=b1, b2=b2, b3=b3, neither=neither, who=who)
+    assert identify_license_text(text) == expected

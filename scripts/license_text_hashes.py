@@ -36,6 +36,10 @@ SOURCES = {
 
 def variants(text: str) -> list[str]:
     text = re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S)  # choosealicense metadata
+    # Not in the GPL's appendix, which every copy of it keeps as it is.
+    if "GNU" not in text:
+        text = re.sub(r"<year>|\[year\]", "2020", text)
+        text = re.sub(r"<(copyright holders?|owner)>|\[fullname\]", "Somebody", text)
     found = [text, text.replace(" and/or ", " and ")]
     found += [t.replace(" (including the next paragraph)", "") for t in found]
     # Files often stop where the licence does, without "How to Apply These Terms".
@@ -43,6 +47,12 @@ def variants(text: str) -> list[str]:
     if end:
         found.append(text[: end.end()])
         found.append(text[: end.start()])
+    # Apache's short notice, complete with its reference to the full text.
+    notice = re.search(
+        r"Licensed under the Apache License.*?limitations under the License\.", text, re.S
+    )
+    if notice:
+        found.append(notice.group())
     return found
 
 
