@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.6.0
+
+**Results will differ from 0.5.** Several rules were wrong; see
+[docs/WHAT_BROKE.md](docs/WHAT_BROKE.md) for each bug and its cause.
+
+Added
+
+- Java: `pom.xml` (parents, properties, `dependencyManagement`, BOMs, transitive dependencies) and
+  `gradle.lockfile`.
+- `obligo scan sbom FILE` for CycloneDX and SPDX JSON.
+- Licence by release for 17 relicensed products, read from their git tags, with BSL change dates.
+- pnpm multi-document, Yarn Berry, `Pipfile.lock`, `pdm.lock`, `go.mod`, NuGet lock and assets files.
+- Development dependencies are judged as internal use, also for Yarn, Cargo and Bundler.
+- `--exclude`. Rules for RSALv2, Elastic-1.0, CockroachDB, FSL and 157 permissive licences.
+- An accuracy benchmark with hand-assigned labels (`benchmark/`).
+
+Changed
+
+- Package managers and licence tools are never run. Lockfiles are read as text. The seven external
+  licence tools are no longer used.
+- A GPL or AGPL **library** in a distributed proprietary product is critical, unmodified or not. The
+  same licence on an OS package stays a warning. GPL with the Classpath or a linking exception is info.
+- SSPL is critical only when you offer the product itself as a service. AGPL on an unmodified
+  standalone server is no longer critical. Commons Clause is a warning unless you sell the software
+  as a service.
+- For `A OR B`, the milder side is assumed to be chosen and the other is reported as info.
+- Missing metadata in images is `unknown`, not "no licence".
+- Registry answers are cached for 90 days and failures never. Old caches are discarded.
+
+Fixed
+
+- Crashes on Windows, on malformed manifests and on multi-document pnpm lockfiles.
+- SARIF results have locations. SARIF and CycloneDX output validates against the official schemas.
+- Private and workspace package names are no longer sent to public registries.
+- Shell injection through inputs of the GitHub Action.
+
 ## 0.5.1 — Linux permission fix
 
 **Fixed: unreadable scan roots crashed with a raw `PermissionError` on

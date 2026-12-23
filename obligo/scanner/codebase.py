@@ -221,18 +221,25 @@ def _declared(eco: str, directory: Path, names: list[str]) -> _Declared:
         if eco == "npm" and "package.json" in names:
             data = json.loads((directory / "package.json").read_text(encoding="utf-8-sig"))
 
-            def npm_section(*sections: str) -> set[str]:
+            def npm_section(*sections: str, skip: tuple[str, ...] = _LOCAL_SPECS) -> set[str]:
                 return {
                     real_npm_name(name, str(spec))
                     for section in sections
                     for name, spec in (data.get(section) or {}).items()
-                    if not str(spec).startswith(_LOCAL_SPECS)
+                    if not str(spec).startswith(skip)
                 }
 
             runtime = npm_section("dependencies", "optionalDependencies", "peerDependencies")
             return _Declared(
                 data.get("name"),
-                npm_section("dependencies", "devDependencies", "optionalDependencies"),
+                # "catalog:" names a version kept in the workspace root, so it
+                # is no sign of a project with a lockfile of its own.
+                npm_section(
+                    "dependencies",
+                    "devDependencies",
+                    "optionalDependencies",
+                    skip=(*_LOCAL_SPECS, "catalog:"),
+                ),
                 runtime,
             )
         if eco == "cargo" and "Cargo.toml" in names:

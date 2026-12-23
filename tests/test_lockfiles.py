@@ -272,7 +272,7 @@ def test_workspace_member_covered_by_root_lockfile_is_not_reported(tmp_path):
         **{
             "package.json": {"name": "root", "workspaces": ["pkgs/*"]},
             "package-lock.json": LOCK_WITH % ', "license": "MIT"',
-            "pkgs/a/package.json": {"name": "a", "dependencies": {"express": "^4", "b": "workspace:*"}},
+            "pkgs/a/package.json": {"name": "a", "dependencies": {"express": "^4", "b": "workspace:*", "ts": "catalog:"}},
         },
     )
     assert scan_codebase(tmp_path, online=False).warnings == []
