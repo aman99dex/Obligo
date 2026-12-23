@@ -7,6 +7,7 @@ otherwise."""
 import json
 
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from obligo.core.evaluator import Finding
@@ -46,7 +47,7 @@ def render_terminal(
     unknown = [f for f in findings if f.severity == "unknown"]
 
     if not quiet:
-        console.print(f"\n[bold]Obligo[/bold] — scan target: [cyan]{scan_target}[/cyan]\n")
+        console.print(f"\n[bold]Obligo[/bold] — scan target: [cyan]{escape(scan_target)}[/cyan]\n")
 
         if findings:
             table = Table(show_lines=True)
@@ -58,23 +59,27 @@ def render_terminal(
             for finding in sorted(findings, key=lambda f: SEVERITY_ORDER[f.severity]):
                 style = SEVERITY_STYLE[finding.severity]
                 label = SEVERITY_LABEL[finding.severity]
-                packages = ", ".join(finding.affected_packages)
-                message = finding.message.strip()
+                # Escaped: names come from the scanned project, and Rich would
+                # read "[link=...]" in one as markup.
+                packages = escape(", ".join(finding.affected_packages))
+                message = escape(finding.message.strip())
+                for source in finding.evidence:
+                    message += f"\n[dim]{escape(source)}[/dim]"
                 if finding.eligible_tiers:
                     message += f"\n[dim]Eligible tiers: {', '.join(finding.eligible_tiers)}[/dim]"
                 if finding.remediation:
-                    message += f"\n[dim]Remediation: {finding.remediation.strip()}[/dim]"
-                table.add_row(f"[{style}]{label}[/{style}]", finding.license_id, packages, message)
+                    message += f"\n[dim]Remediation: {escape(finding.remediation.strip())}[/dim]"
+                table.add_row(f"[{style}]{label}[/{style}]", escape(finding.license_id), packages, message)
 
             console.print(table)
         else:
-            console.print("[bold green]No findings — all packages are safe or unknown-clean.[/bold green]")
+            console.print("[bold green]No findings.[/bold green]")
 
         for w in waived or []:
             expiry = f", expires {w.expires}" if w.expires else ""
             console.print(
                 f"[dim]WAIVED {w.severity.upper()} {w.rule_id} for "
-                f"{', '.join(w.packages)} — {w.reason}{expiry}[/dim]"
+                f"{escape(', '.join(w.packages))} — {escape(w.reason)}{expiry}[/dim]"
             )
 
     summary = (

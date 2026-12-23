@@ -61,6 +61,7 @@ ssh = [
 dev = [
     "pytest>=8.0",
     "pytest-cov",
+    "jsonschema>=4.18",
     "hypothesis>=6.100",
     "ruff>=0.4",
     "paramiko>=3.4",

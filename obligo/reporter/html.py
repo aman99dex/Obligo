@@ -11,7 +11,9 @@ from jinja2 import Environment, FileSystemLoader
 from obligo.core.context import Context
 from obligo.core.evaluator import Finding
 from obligo.core.sbom import SBOM
+from obligo.license_db.history import effective_license
 from obligo.limitations import KNOWN_LIMITATIONS
+from obligo.policy import WaivedFinding
 
 _TEMPLATES_DIR = Path(__file__).parent / "templates"
 
@@ -30,8 +32,15 @@ _DISPLAY_FIELDS = [
 ]
 
 
-def render_html(findings: list[Finding], sbom: SBOM, context: Context) -> str:
+def render_html(
+    findings: list[Finding],
+    sbom: SBOM,
+    context: Context,
+    warnings: list[str] | None = None,
+    waived: list[WaivedFinding] | None = None,
+) -> str:
     env = Environment(loader=FileSystemLoader(_TEMPLATES_DIR), autoescape=True)
+    env.filters["effective_license"] = effective_license
     template = env.get_template("report.html.j2")
 
     summary_counts = {
@@ -53,6 +62,8 @@ def render_html(findings: list[Finding], sbom: SBOM, context: Context) -> str:
         summary_counts=summary_counts,
         package_count=len(sbom.packages),
         packages=sbom.packages,
+        warnings=sbom.warnings if warnings is None else warnings,
+        waived=waived or [],
         context=context,
         context_display=context_display,
         sbom_json_encoded=sbom_json_encoded,
