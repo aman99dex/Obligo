@@ -5,6 +5,7 @@ above the policy's fail_on threshold exists (default: critical), 0
 otherwise."""
 
 import json
+import unicodedata
 
 from rich.console import Console
 from rich.markup import escape
@@ -34,6 +35,25 @@ def render_json(
     return json.dumps(payload, indent=2)
 
 
+def clean(text: object) -> str:
+    """Text from outside, safe to print. Package names and error
+    messages come from the scanned project. Control and direction characters
+    could rewrite the screen, and "::error::" or "##[" at the start of a
+    line is a command to GitHub Actions."""
+    printable = "".join(
+        " " if c in "\n\r\t" else "\N{REPLACEMENT CHARACTER}" if unicodedata.category(c) in _CONTROL
+        else c
+        for c in str(text)
+    )  # fmt: skip
+    return printable.replace("::", ": :").replace("##[", "## [")
+
+
+def plain(text: object) -> str:
+    """clean(), for a string in which Rich would read "[bold]" as markup."""
+    return escape(clean(text))
+
+
+_CONTROL = {"Cc", "Cf", "Cs", "Zl", "Zp"}
 _MAX_NAMES = 12  # the JSON and HTML reports have them all
 
 
@@ -47,14 +67,14 @@ def _print_finding(console: Console, finding: Finding) -> None:
     # "[link=...]" in one as markup.
     console.print(
         f"[{style}]{SEVERITY_LABEL[finding.severity]}[/{style}]  "
-        f"[bold]{escape(finding.license_id)}[/bold]  {escape(shown)}"
+        f"[bold]{plain(finding.license_id)}[/bold]  {plain(shown)}"
     )
-    lines = [escape(" ".join(finding.message.split()))]
-    lines += [f"[dim]{escape(source)}[/dim]" for source in finding.evidence]
+    lines = [plain(" ".join(finding.message.split()))]
+    lines += [f"[dim]{plain(source)}[/dim]" for source in finding.evidence]
     if finding.eligible_tiers:
         lines.append(f"Eligible tiers: {', '.join(finding.eligible_tiers)}")
     if finding.remediation:
-        lines.append(f"[bold]Fix:[/bold] {escape(' '.join(finding.remediation.split()))}")
+        lines.append(f"[bold]Fix:[/bold] {plain(' '.join(finding.remediation.split()))}")
     console.print(Padding("\n".join(lines), (0, 0, 1, 4), expand=False))
 
 
@@ -74,7 +94,7 @@ def render_terminal(
     unknown = [f for f in findings if f.severity == "unknown"]
 
     if not quiet:
-        console.print(f"\n[bold]Obligo[/bold] — scan target: [cyan]{escape(scan_target)}[/cyan]\n")
+        console.print(f"\n[bold]Obligo[/bold] — scan target: [cyan]{plain(scan_target)}[/cyan]\n")
 
         if findings:
             for finding in sorted(findings, key=lambda f: SEVERITY_ORDER[f.severity]):
@@ -87,8 +107,8 @@ def render_terminal(
         for w in waived or []:
             expiry = f", expires {w.expires}" if w.expires else ""
             console.print(
-                f"[dim]WAIVED {w.severity.upper()} {w.rule_id} for "
-                f"{escape(', '.join(w.packages))} — {escape(w.reason)}{expiry}[/dim]"
+                f"[dim]WAIVED {w.severity.upper()} {plain(w.rule_id)} for "
+                f"{plain(', '.join(w.packages))} — {plain(w.reason)}{expiry}[/dim]"
             )
 
     summary = (

@@ -8,12 +8,12 @@ a terminal.
 
 import logging
 import shutil
+import sys
 from pathlib import Path
 
 import typer
 from jinja2 import Environment, FileSystemLoader
 from rich.console import Console
-from rich.markup import escape
 from rich.table import Table
 
 from obligo import __version__
@@ -33,7 +33,7 @@ from obligo.policy import (
 )
 from obligo.reporter.html import render_html
 from obligo.reporter.standards import render_cyclonedx, render_sarif
-from obligo.reporter.terminal import render_json, render_terminal
+from obligo.reporter.terminal import clean, plain, render_json, render_terminal
 from obligo.rules_wizard import run_wizard
 from obligo.scanner.codebase import scan_codebase
 from obligo.scanner.docker_image import scan_docker_image
@@ -69,7 +69,19 @@ def main(
         None, "--version", callback=_version_callback, is_eager=True, help="Show version and exit"
     ),
 ):
-    pass
+    for stream in (sys.stdout, sys.stderr):
+        # A pipe on Windows is cp1252, which has no character for many names.
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
+    logging.basicConfig(format="%(message)s")
+    for handler in logging.getLogger().handlers:
+        handler.addFilter(_clean_log_record)
+
+
+def _clean_log_record(record: logging.LogRecord) -> bool:
+    """Warnings quote file and package names, so stderr needs clean() too."""
+    record.msg, record.args = clean(record.getMessage()), ()
+    return True
 
 
 @app.command()
@@ -136,7 +148,7 @@ def history(limit: int = typer.Option(20, "--limit")):
         style = "bold red" if critical else "dim"
         table.add_row(
             run["scanned_at"],
-            run["target"],
+            plain(run["target"]),
             str(run["total_packages"]),
             f"[{style}]{critical}[/{style}]",
             str(run["warning_count"]),
@@ -151,7 +163,7 @@ def _load_context_or_exit(context_path: Path):
     try:
         return load_context(context_path)
     except ObligoError as exc:
-        console.print(f"[red]{exc}[/red]")
+        console.print(f"[red]{plain(exc)}[/red]")
         raise typer.Exit(code=2)
 
 
@@ -203,7 +215,7 @@ def _report(
         return exit_code_for(findings, fail_on)
 
     for warning in warnings:
-        console.print(f"[bold yellow]WARNING: {escape(warning)}[/bold yellow]")
+        console.print(f"[bold yellow]WARNING: {plain(warning)}[/bold yellow]")
     if not quiet:
         console.print(
             f"[dim]{len(KNOWN_LIMITATIONS)} known limitations apply — "
@@ -276,13 +288,13 @@ def _run_scan_command(
     try:
         policy = load_policy(policy_path or Path(DEFAULT_POLICY_FILENAME))
     except ObligoError as exc:
-        console.print(f"[red]{exc}[/red]")
+        console.print(f"[red]{plain(exc)}[/red]")
         raise typer.Exit(code=2)
 
     try:
         sbom = scan_fn()
     except ObligoError as exc:
-        console.print(f"[red]{exc}[/red]")
+        console.print(f"[red]{plain(exc)}[/red]")
         raise typer.Exit(code=2)
 
     exit_code = _report(sbom, ctx, fmt, output, quiet, policy=policy, fail_on_override=fail_on)
@@ -344,7 +356,7 @@ def scan_codebase_cmd(
         sbom = scan_codebase(path, deep=deep, online=not offline, exclude=exclude)
         if sbom.compose_images and not quiet:
             Console(stderr=True).print(
-                f"[yellow]Found a compose file referencing: {', '.join(sbom.compose_images)}. "
+                f"[yellow]Found a compose file referencing: {plain(', '.join(sbom.compose_images))}. "
                 f"Run `obligo scan docker <image>` to scan these.[/yellow]"
             )
         return sbom
@@ -454,7 +466,7 @@ def _split_user_host(value: str, flag_name: str) -> tuple[str, str]:
     try:
         return parse_ssh_target(value)
     except ValueError as exc:
-        console.print(f"[red]{flag_name} {exc}[/red]")
+        console.print(f"[red]{flag_name} {plain(exc)}[/red]")
         raise typer.Exit(code=2)
 
 
