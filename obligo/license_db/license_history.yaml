@@ -4,7 +4,8 @@
 # results; `source` is the licence file at `from`. `change_date` on a BUSL-1.1
 # or FSL entry is the date it converts to `change_license`: the explicit date in
 # the file, or publication date + 4 years (HashiCorp) or + 2 years (FSL) where
-# the file says so. `prereleases` lists those between two different licences.
+# the file says so. `prereleases` lists those between two different licences,
+# and those with a change date of their own.
 generated: 2026-12-24
 products:
   - product: Redis
@@ -158,11 +159,117 @@ products:
     prereleases:
       - {version: "1.6.0-alpha20230719", license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.6.0-alpha20230719/LICENSE"}
       - {version: "1.6.0-alpha20230802", license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.6.0-alpha20230802/LICENSE"}
-      - {version: "1.6.0-alpha20230816", license: "BUSL-1.1", source: "https://github.com/hashicorp/terraform/blob/v1.6.0-alpha20230816/LICENSE"}
-      - {version: "1.6.0-beta1", license: "BUSL-1.1", source: "https://github.com/hashicorp/terraform/blob/v1.6.0-beta1/LICENSE"}
-      - {version: "1.6.0-beta2", license: "BUSL-1.1", source: "https://github.com/hashicorp/terraform/blob/v1.6.0-beta2/LICENSE"}
-      - {version: "1.6.0-beta3", license: "BUSL-1.1", source: "https://github.com/hashicorp/terraform/blob/v1.6.0-beta3/LICENSE"}
-      - {version: "1.6.0-rc1", license: "BUSL-1.1", source: "https://github.com/hashicorp/terraform/blob/v1.6.0-rc1/LICENSE"}
+      - {version: "1.6.0-alpha20230816", license: "BUSL-1.1", change_date: "2027-08-16", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.6.0-alpha20230816/LICENSE"}
+      - {version: "1.6.0-beta1", license: "BUSL-1.1", change_date: "2027-08-31", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.6.0-beta1/LICENSE"}
+      - {version: "1.6.0-beta2", license: "BUSL-1.1", change_date: "2027-09-14", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.6.0-beta2/LICENSE"}
+      - {version: "1.6.0-beta3", license: "BUSL-1.1", change_date: "2027-09-20", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.6.0-beta3/LICENSE"}
+      - {version: "1.6.0-rc1", license: "BUSL-1.1", change_date: "2027-09-27", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.6.0-rc1/LICENSE"}
+      - {version: "1.7.0-alpha20231025", license: "BUSL-1.1", change_date: "2027-10-25", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.7.0-alpha20231025/LICENSE"}
+      - {version: "1.7.0-alpha20231108", license: "BUSL-1.1", change_date: "2027-11-08", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.7.0-alpha20231108/LICENSE"}
+      - {version: "1.7.0-alpha20231130", license: "BUSL-1.1", change_date: "2027-11-30", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.7.0-alpha20231130/LICENSE"}
+      - {version: "1.7.0-beta1", license: "BUSL-1.1", change_date: "2027-12-06", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.7.0-beta1/LICENSE"}
+      - {version: "1.7.0-beta2", license: "BUSL-1.1", change_date: "2027-12-13", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.7.0-beta2/LICENSE"}
+      - {version: "1.7.0-rc1", license: "BUSL-1.1", change_date: "2027-12-20", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.7.0-rc1/LICENSE"}
+      - {version: "1.7.0-rc2", license: "BUSL-1.1", change_date: "2028-01-11", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.7.0-rc2/LICENSE"}
+      - {version: "1.8.0-alpha20240131", license: "BUSL-1.1", change_date: "2028-01-31", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.8.0-alpha20240131/LICENSE"}
+      - {version: "1.8.0-alpha20240214", license: "BUSL-1.1", change_date: "2028-02-14", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.8.0-alpha20240214/LICENSE"}
+      - {version: "1.8.0-alpha20240216", license: "BUSL-1.1", change_date: "2028-02-16", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.8.0-alpha20240216/LICENSE"}
+      - {version: "1.8.0-alpha20240228", license: "BUSL-1.1", change_date: "2028-02-28", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.8.0-alpha20240228/LICENSE"}
+      - {version: "1.8.0-beta1", license: "BUSL-1.1", change_date: "2028-03-06", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.8.0-beta1/LICENSE"}
+      - {version: "1.8.0-rc1", license: "BUSL-1.1", change_date: "2028-03-20", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.8.0-rc1/LICENSE"}
+      - {version: "1.8.0-rc2", license: "BUSL-1.1", change_date: "2028-04-04", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.8.0-rc2/LICENSE"}
+      - {version: "1.9.0-alpha20240404", license: "BUSL-1.1", change_date: "2028-04-04", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.9.0-alpha20240404/LICENSE"}
+      - {version: "1.9.0-alpha20240501", license: "BUSL-1.1", change_date: "2028-05-02", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.9.0-alpha20240501/LICENSE"}
+      - {version: "1.9.0-alpha20240516", license: "BUSL-1.1", change_date: "2028-05-16", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.9.0-alpha20240516/LICENSE"}
+      - {version: "1.9.0-beta1", license: "BUSL-1.1", change_date: "2028-05-31", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.9.0-beta1/LICENSE"}
+      - {version: "1.9.0-rc1", license: "BUSL-1.1", change_date: "2028-06-12", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.9.0-rc1/LICENSE"}
+      - {version: "1.9.0-rc2", license: "BUSL-1.1", change_date: "2028-06-19", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.9.0-rc2/LICENSE"}
+      - {version: "1.9.0-rc3", license: "BUSL-1.1", change_date: "2028-06-21", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.9.0-rc3/LICENSE"}
+      - {version: "1.10.0-alpha20240606", license: "BUSL-1.1", change_date: "2028-06-06", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.10.0-alpha20240606/LICENSE"}
+      - {version: "1.10.0-alpha20240619", license: "BUSL-1.1", change_date: "2028-06-19", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.10.0-alpha20240619/LICENSE"}
+      - {version: "1.10.0-alpha20240717", license: "BUSL-1.1", change_date: "2028-07-17", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.10.0-alpha20240717/LICENSE"}
+      - {version: "1.10.0-alpha20240730", license: "BUSL-1.1", change_date: "2028-07-30", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.10.0-alpha20240730/LICENSE"}
+      - {version: "1.10.0-alpha20240807", license: "BUSL-1.1", change_date: "2028-08-07", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.10.0-alpha20240807/LICENSE"}
+      - {version: "1.10.0-alpha20240814", license: "BUSL-1.1", change_date: "2028-08-14", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.10.0-alpha20240814/LICENSE"}
+      - {version: "1.10.0-alpha20240828", license: "BUSL-1.1", change_date: "2028-08-28", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.10.0-alpha20240828/LICENSE"}
+      - {version: "1.10.0-alpha20240911", license: "BUSL-1.1", change_date: "2028-09-11", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.10.0-alpha20240911/LICENSE"}
+      - {version: "1.10.0-alpha20240918", license: "BUSL-1.1", change_date: "2028-09-18", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.10.0-alpha20240918/LICENSE"}
+      - {version: "1.10.0-alpha20240926", license: "BUSL-1.1", change_date: "2028-09-26", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.10.0-alpha20240926/LICENSE"}
+      - {version: "1.10.0-alpha20241009", license: "BUSL-1.1", change_date: "2028-10-09", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.10.0-alpha20241009/LICENSE"}
+      - {version: "1.10.0-alpha20241023", license: "BUSL-1.1", change_date: "2028-10-23", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.10.0-alpha20241023/LICENSE"}
+      - {version: "1.10.0-beta1", license: "BUSL-1.1", change_date: "2028-10-31", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.10.0-beta1/LICENSE"}
+      - {version: "1.10.0-rc1", license: "BUSL-1.1", change_date: "2028-11-13", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.10.0-rc1/LICENSE"}
+      - {version: "1.10.0-rc2", license: "BUSL-1.1", change_date: "2028-11-20", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.10.0-rc2/LICENSE"}
+      - {version: "1.10.0-rc3", license: "BUSL-1.1", change_date: "2028-11-25", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.10.0-rc3/LICENSE"}
+      - {version: "1.11.0-alpha20241106", license: "BUSL-1.1", change_date: "2028-11-06", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.11.0-alpha20241106/LICENSE"}
+      - {version: "1.11.0-alpha20241211", license: "BUSL-1.1", change_date: "2028-12-11", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.11.0-alpha20241211/LICENSE"}
+      - {version: "1.11.0-alpha20241218", license: "BUSL-1.1", change_date: "2028-12-18", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.11.0-alpha20241218/LICENSE"}
+      - {version: "1.11.0-alpha20250107", license: "BUSL-1.1", change_date: "2029-01-07", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.11.0-alpha20250107/LICENSE"}
+      - {version: "1.11.0-beta1", license: "BUSL-1.1", change_date: "2029-01-16", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.11.0-beta1/LICENSE"}
+      - {version: "1.11.0-beta2", license: "BUSL-1.1", change_date: "2029-02-05", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.11.0-beta2/LICENSE"}
+      - {version: "1.11.0-rc1", license: "BUSL-1.1", change_date: "2029-02-12", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.11.0-rc1/LICENSE"}
+      - {version: "1.11.0-rc2", license: "BUSL-1.1", change_date: "2029-02-19", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.11.0-rc2/LICENSE"}
+      - {version: "1.11.0-rc3", license: "BUSL-1.1", change_date: "2029-02-21", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.11.0-rc3/LICENSE"}
+      - {version: "1.12.0-alpha20250213", license: "BUSL-1.1", change_date: "2029-02-13", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.12.0-alpha20250213/LICENSE"}
+      - {version: "1.12.0-alpha20250312", license: "BUSL-1.1", change_date: "2029-03-12", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.12.0-alpha20250312/LICENSE"}
+      - {version: "1.12.0-alpha20250319", license: "BUSL-1.1", change_date: "2029-03-19", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.12.0-alpha20250319/LICENSE"}
+      - {version: "1.12.0-beta1", license: "BUSL-1.1", change_date: "2029-04-02", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.12.0-beta1/LICENSE"}
+      - {version: "1.12.0-beta2", license: "BUSL-1.1", change_date: "2029-04-16", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.12.0-beta2/LICENSE"}
+      - {version: "1.12.0-beta3", license: "BUSL-1.1", change_date: "2029-04-23", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.12.0-beta3/LICENSE"}
+      - {version: "1.12.0-rc1", license: "BUSL-1.1", change_date: "2029-04-30", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.12.0-rc1/LICENSE"}
+      - {version: "1.12.0-rc2", license: "BUSL-1.1", change_date: "2029-05-07", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.12.0-rc2/LICENSE"}
+      - {version: "1.13.0-alpha20250521", license: "BUSL-1.1", change_date: "2029-05-21", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.13.0-alpha20250521/LICENSE"}
+      - {version: "1.13.0-alpha20250604", license: "BUSL-1.1", change_date: "2029-06-04", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.13.0-alpha20250604/LICENSE"}
+      - {version: "1.13.0-alpha20250623", license: "BUSL-1.1", change_date: "2029-06-23", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.13.0-alpha20250623/LICENSE"}
+      - {version: "1.13.0-alpha20250702", license: "BUSL-1.1", change_date: "2029-07-02", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.13.0-alpha20250702/LICENSE"}
+      - {version: "1.13.0-alpha20250708", license: "BUSL-1.1", change_date: "2029-07-08", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.13.0-alpha20250708/LICENSE"}
+      - {version: "1.13.0-beta1", license: "BUSL-1.1", change_date: "2029-07-09", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.13.0-beta1/LICENSE"}
+      - {version: "1.13.0-beta2", license: "BUSL-1.1", change_date: "2029-07-23", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.13.0-beta2/LICENSE"}
+      - {version: "1.13.0-beta3", license: "BUSL-1.1", change_date: "2029-07-30", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.13.0-beta3/LICENSE"}
+      - {version: "1.13.0-rc1", license: "BUSL-1.1", change_date: "2029-08-06", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.13.0-rc1/LICENSE"}
+      - {version: "1.14.0-alpha20250716", license: "BUSL-1.1", change_date: "2029-07-16", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.14.0-alpha20250716/LICENSE"}
+      - {version: "1.14.0-alpha20250724", license: "BUSL-1.1", change_date: "2029-07-24", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.14.0-alpha20250724/LICENSE"}
+      - {version: "1.14.0-alpha20250806", license: "BUSL-1.1", change_date: "2029-08-06", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.14.0-alpha20250806/LICENSE"}
+      - {version: "1.14.0-alpha20250813", license: "BUSL-1.1", change_date: "2029-08-13", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.14.0-alpha20250813/LICENSE"}
+      - {version: "1.14.0-alpha20250827", license: "BUSL-1.1", change_date: "2029-08-27", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.14.0-alpha20250827/LICENSE"}
+      - {version: "1.14.0-alpha20250903", license: "BUSL-1.1", change_date: "2029-09-03", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.14.0-alpha20250903/LICENSE"}
+      - {version: "1.14.0-alpha20250911", license: "BUSL-1.1", change_date: "2029-09-11", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.14.0-alpha20250911/LICENSE"}
+      - {version: "1.14.0-beta1", license: "BUSL-1.1", change_date: "2029-09-18", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.14.0-beta1/LICENSE"}
+      - {version: "1.14.0-beta2", license: "BUSL-1.1", change_date: "2029-09-25", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.14.0-beta2/LICENSE"}
+      - {version: "1.14.0-beta3", license: "BUSL-1.1", change_date: "2029-10-15", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.14.0-beta3/LICENSE"}
+      - {version: "1.14.0-rc1", license: "BUSL-1.1", change_date: "2029-10-23", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.14.0-rc1/LICENSE"}
+      - {version: "1.14.0-rc2", license: "BUSL-1.1", change_date: "2029-11-05", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.14.0-rc2/LICENSE"}
+      - {version: "1.15.0-alpha20251119", license: "BUSL-1.1", change_date: "2029-11-19", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.15.0-alpha20251119/LICENSE"}
+      - {version: "1.15.0-alpha20251203", license: "BUSL-1.1", change_date: "2029-12-03", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.15.0-alpha20251203/LICENSE"}
+      - {version: "1.15.0-alpha20260204", license: "BUSL-1.1", change_date: "2030-02-04", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.15.0-alpha20260204/LICENSE"}
+      - {version: "1.15.0-alpha20260218", license: "BUSL-1.1", change_date: "2030-02-18", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.15.0-alpha20260218/LICENSE"}
+      - {version: "1.15.0-alpha20260304", license: "BUSL-1.1", change_date: "2030-03-04", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.15.0-alpha20260304/LICENSE"}
+      - {version: "1.15.0-beta1", license: "BUSL-1.1", change_date: "2030-03-18", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.15.0-beta1/LICENSE"}
+      - {version: "1.15.0-beta2", license: "BUSL-1.1", change_date: "2030-04-01", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.15.0-beta2/LICENSE"}
+      - {version: "1.15.0-rc1", license: "BUSL-1.1", change_date: "2030-04-09", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.15.0-rc1/LICENSE"}
+      - {version: "1.15.0-rc2", license: "BUSL-1.1", change_date: "2030-04-15", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.15.0-rc2/LICENSE"}
+      - {version: "1.15.0-rc3", license: "BUSL-1.1", change_date: "2030-04-22", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.15.0-rc3/LICENSE"}
+      - {version: "1.15.0-rc4", license: "BUSL-1.1", change_date: "2030-04-28", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.15.0-rc4/LICENSE"}
+      - {version: "1.16.0-alpha20260513", license: "BUSL-1.1", change_date: "2030-05-13", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.16.0-alpha20260513/LICENSE"}
+      - {version: "1.16.0-alpha20260603", license: "BUSL-1.1", change_date: "2030-06-03", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.16.0-alpha20260603/LICENSE"}
+      - {version: "1.16.0-alpha20260617", license: "BUSL-1.1", change_date: "2030-06-17", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.16.0-alpha20260617/LICENSE"}
+      - {version: "1.16.0-alpha20260624", license: "BUSL-1.1", change_date: "2030-06-24", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.16.0-alpha20260624/LICENSE"}
+      - {version: "1.16.0-alpha20260626", license: "BUSL-1.1", change_date: "2030-06-26", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.16.0-alpha20260626/LICENSE"}
+      - {version: "1.16.0-alpha20260701", license: "BUSL-1.1", change_date: "2030-07-01", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.16.0-alpha20260701/LICENSE"}
+      - {version: "1.16.0-alpha20260706", license: "BUSL-1.1", change_date: "2030-07-06", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.16.0-alpha20260706/LICENSE"}
+      - {version: "1.16.0-alpha20260708", license: "BUSL-1.1", change_date: "2030-07-08", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.16.0-alpha20260708/LICENSE"}
+      - {version: "1.16.0-alpha20260715", license: "BUSL-1.1", change_date: "2030-07-15", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.16.0-alpha20260715/LICENSE"}
+      - {version: "1.16.0-beta1", license: "BUSL-1.1", change_date: "2030-07-23", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.16.0-beta1/LICENSE"}
+      - {version: "1.16.0-beta2", license: "BUSL-1.1", change_date: "2030-08-05", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.16.0-beta2/LICENSE"}
+      - {version: "1.16.0-rc1", license: "BUSL-1.1", change_date: "2030-08-12", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.16.0-rc1/LICENSE"}
+      - {version: "1.16.0-rc2", license: "BUSL-1.1", change_date: "2030-08-19", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.16.0-rc2/LICENSE"}
+      - {version: "1.17.0-alpha20260729", license: "BUSL-1.1", change_date: "2030-07-29", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.17.0-alpha20260729/LICENSE"}
+      - {version: "1.17.0-alpha20260812", license: "BUSL-1.1", change_date: "2030-08-12", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.17.0-alpha20260812/LICENSE"}
+      - {version: "1.17.0-alpha20260827", license: "BUSL-1.1", change_date: "2030-08-27", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.17.0-alpha20260827/LICENSE"}
+      - {version: "1.17.0-beta1", license: "BUSL-1.1", change_date: "2030-09-09", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.17.0-beta1/LICENSE"}
+      - {version: "1.17.0-beta2", license: "BUSL-1.1", change_date: "2030-09-23", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.17.0-beta2/LICENSE"}
+      - {version: "1.17.0-rc1", license: "BUSL-1.1", change_date: "2030-10-07", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.17.0-rc1/LICENSE"}
+      - {version: "1.17.0-rc2", license: "BUSL-1.1", change_date: "2030-10-14", change_license: "MPL-2.0", source: "https://github.com/hashicorp/terraform/blob/v1.17.0-rc2/LICENSE"}
   - product: Vault
     names: ["vault", "github.com/hashicorp/vault"]
     ecosystems: ["os", "docker", "go"]
@@ -227,6 +334,18 @@ products:
       - {from: "2.2.3", through: "2.2.3", license: "BUSL-1.1", change_date: "2030-12-21", change_license: "MPL-2.0", source: "https://github.com/hashicorp/vault/blob/v2.2.3/LICENSE"}
     prereleases:
       - {version: "1.14.0-rc1", license: "MPL-2.0", source: "https://github.com/hashicorp/vault/blob/v1.14.0-rc1/LICENSE"}
+      - {version: "1.15.0-rc1", license: "BUSL-1.1", change_date: "2027-09-13", change_license: "MPL-2.0", source: "https://github.com/hashicorp/vault/blob/v1.15.0-rc1/LICENSE"}
+      - {version: "1.16.0-rc1", license: "BUSL-1.1", change_date: "2028-02-14", change_license: "MPL-2.0", source: "https://github.com/hashicorp/vault/blob/v1.16.0-rc1/LICENSE"}
+      - {version: "1.16.0-rc2", license: "BUSL-1.1", change_date: "2028-02-21", change_license: "MPL-2.0", source: "https://github.com/hashicorp/vault/blob/v1.16.0-rc2/LICENSE"}
+      - {version: "1.16.0-rc3", license: "BUSL-1.1", change_date: "2028-03-13", change_license: "MPL-2.0", source: "https://github.com/hashicorp/vault/blob/v1.16.0-rc3/LICENSE"}
+      - {version: "1.17.0-rc1", license: "BUSL-1.1", change_date: "2028-05-29", change_license: "MPL-2.0", source: "https://github.com/hashicorp/vault/blob/v1.17.0-rc1/LICENSE"}
+      - {version: "1.18.0-rc1", license: "BUSL-1.1", change_date: "2028-09-18", change_license: "MPL-2.0", source: "https://github.com/hashicorp/vault/blob/v1.18.0-rc1/LICENSE"}
+      - {version: "1.19.0-rc1", license: "BUSL-1.1", change_date: "2029-02-20", change_license: "MPL-2.0", source: "https://github.com/hashicorp/vault/blob/v1.19.0-rc1/LICENSE"}
+      - {version: "1.20.0-rc1", license: "BUSL-1.1", change_date: "2029-06-12", change_license: "MPL-2.0", source: "https://github.com/hashicorp/vault/blob/v1.20.0-rc1/LICENSE"}
+      - {version: "1.20.0-rc2", license: "BUSL-1.1", change_date: "2029-06-17", change_license: "MPL-2.0", source: "https://github.com/hashicorp/vault/blob/v1.20.0-rc2/LICENSE"}
+      - {version: "1.21.0-rc1", license: "BUSL-1.1", change_date: "2029-10-10", change_license: "MPL-2.0", source: "https://github.com/hashicorp/vault/blob/v1.21.0-rc1/LICENSE"}
+      - {version: "2.0.0-rc1", license: "BUSL-1.1", change_date: "2030-04-03", change_license: "MPL-2.0", source: "https://github.com/hashicorp/vault/blob/v2.0.0-rc1/LICENSE"}
+      - {version: "2.2.0-rc1", license: "BUSL-1.1", change_date: "2030-10-08", change_license: "MPL-2.0", source: "https://github.com/hashicorp/vault/blob/v2.2.0-rc1/LICENSE"}
   - product: Consul
     names: ["consul", "github.com/hashicorp/consul"]
     ecosystems: ["os", "docker", "go"]
@@ -281,6 +400,17 @@ products:
       - {from: "2.1.1", through: "2.1.1", license: "BUSL-1.1", change_date: "2030-12-01", change_license: "MPL-2.0", source: "https://github.com/hashicorp/consul/blob/v2.1.1/LICENSE"}
     prereleases:
       - {version: "1.16.0-rc1", license: "MPL-2.0", source: "https://github.com/hashicorp/consul/blob/v1.16.0-rc1/LICENSE"}
+      - {version: "1.17.0-rc1", license: "BUSL-1.1", change_date: "2027-10-10", change_license: "MPL-2.0", source: "https://github.com/hashicorp/consul/blob/v1.17.0-rc1/LICENSE"}
+      - {version: "1.18.0-rc1", license: "BUSL-1.1", change_date: "2028-02-06", change_license: "MPL-2.0", source: "https://github.com/hashicorp/consul/blob/v1.18.0-rc1/LICENSE"}
+      - {version: "1.20.0-rc1", license: "BUSL-1.1", change_date: "2028-09-20", change_license: "MPL-2.0", source: "https://github.com/hashicorp/consul/blob/v1.20.0-rc1/LICENSE"}
+      - {version: "1.21.0-rc1", license: "BUSL-1.1", change_date: "2029-03-07", change_license: "MPL-2.0", source: "https://github.com/hashicorp/consul/blob/v1.21.0-rc1/LICENSE"}
+      - {version: "1.21.0-rc2", license: "BUSL-1.1", change_date: "2029-04-18", change_license: "MPL-2.0", source: "https://github.com/hashicorp/consul/blob/v1.21.0-rc2/LICENSE"}
+      - {version: "1.22.0-rc1", license: "BUSL-1.1", change_date: "2029-09-30", change_license: "MPL-2.0", source: "https://github.com/hashicorp/consul/blob/v1.22.0-rc1/LICENSE"}
+      - {version: "1.22.0-rc2", license: "BUSL-1.1", change_date: "2029-10-15", change_license: "MPL-2.0", source: "https://github.com/hashicorp/consul/blob/v1.22.0-rc2/LICENSE"}
+      - {version: "2.0.0-rc1", license: "BUSL-1.1", change_date: "2030-04-29", change_license: "MPL-2.0", source: "https://github.com/hashicorp/consul/blob/v2.0.0-rc1/LICENSE"}
+      - {version: "2.0.0-rc2", license: "BUSL-1.1", change_date: "2030-05-15", change_license: "MPL-2.0", source: "https://github.com/hashicorp/consul/blob/v2.0.0-rc2/LICENSE"}
+      - {version: "2.1.0-rc1", license: "BUSL-1.1", change_date: "2030-09-29", change_license: "MPL-2.0", source: "https://github.com/hashicorp/consul/blob/v2.1.0-rc1/LICENSE"}
+      - {version: "2.1.0-rc2", license: "BUSL-1.1", change_date: "2030-10-13", change_license: "MPL-2.0", source: "https://github.com/hashicorp/consul/blob/v2.1.0-rc2/LICENSE"}
   - product: Nomad
     names: ["nomad", "github.com/hashicorp/nomad"]
     ecosystems: ["os", "docker", "go"]
@@ -342,6 +472,20 @@ products:
     prereleases:
       - {version: "1.6.0-beta.1", license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v1.6.0-beta.1/LICENSE"}
       - {version: "1.6.0-rc.1", license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v1.6.0-rc.1/LICENSE"}
+      - {version: "1.7.0-beta.1", license: "BUSL-1.1", change_date: "2027-11-01", change_license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v1.7.0-beta.1/LICENSE"}
+      - {version: "1.7.0-beta.2", license: "BUSL-1.1", change_date: "2027-11-16", change_license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v1.7.0-beta.2/LICENSE"}
+      - {version: "1.7.0-rc.1", license: "BUSL-1.1", change_date: "2027-12-01", change_license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v1.7.0-rc.1/LICENSE"}
+      - {version: "1.8.0-beta.1", license: "BUSL-1.1", change_date: "2028-05-07", change_license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v1.8.0-beta.1/LICENSE"}
+      - {version: "1.8.0-rc.1", license: "BUSL-1.1", change_date: "2028-05-23", change_license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v1.8.0-rc.1/LICENSE"}
+      - {version: "1.9.0-beta.1", license: "BUSL-1.1", change_date: "2028-09-26", change_license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v1.9.0-beta.1/LICENSE"}
+      - {version: "1.9.0-beta.2", license: "BUSL-1.1", change_date: "2028-10-04", change_license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v1.9.0-beta.2/LICENSE"}
+      - {version: "1.10.0-beta.1", license: "BUSL-1.1", change_date: "2029-03-12", change_license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v1.10.0-beta.1/LICENSE"}
+      - {version: "1.10.0-rc.1", license: "BUSL-1.1", change_date: "2029-04-03", change_license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v1.10.0-rc.1/LICENSE"}
+      - {version: "1.11.0-beta.1", license: "BUSL-1.1", change_date: "2029-10-15", change_license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v1.11.0-beta.1/LICENSE"}
+      - {version: "1.11.0-rc.1", license: "BUSL-1.1", change_date: "2029-11-07", change_license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v1.11.0-rc.1/LICENSE"}
+      - {version: "2.0.0-beta.1", license: "BUSL-1.1", change_date: "2030-03-19", change_license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v2.0.0-beta.1/LICENSE"}
+      - {version: "2.0.0-rc.1", license: "BUSL-1.1", change_date: "2030-04-17", change_license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v2.0.0-rc.1/LICENSE"}
+      - {version: "2.1.0-rc.1", license: "BUSL-1.1", change_date: "2030-10-20", change_license: "MPL-2.0", source: "https://github.com/hashicorp/nomad/blob/v2.1.0-rc.1/LICENSE"}
   - product: Packer
     names: ["packer", "github.com/hashicorp/packer"]
     ecosystems: ["os", "docker", "go"]
@@ -371,6 +515,11 @@ products:
       - {from: "1.16.1", through: "1.16.1", license: "BUSL-1.1", change_date: "2030-09-18", change_license: "MPL-2.0", source: "https://github.com/hashicorp/packer/blob/v1.16.1/LICENSE"}
       - {from: "1.16.2", through: "1.16.2", license: "BUSL-1.1", change_date: "2030-10-22", change_license: "MPL-2.0", source: "https://github.com/hashicorp/packer/blob/v1.16.2/LICENSE"}
       - {from: "1.16.3", through: "1.16.3", license: "BUSL-1.1", change_date: "2030-11-25", change_license: "MPL-2.0", source: "https://github.com/hashicorp/packer/blob/v1.16.3/LICENSE"}
+    prereleases:
+      - {version: "1.11.0-alpha", license: "BUSL-1.1", change_date: "2028-03-12", change_license: "MPL-2.0", source: "https://github.com/hashicorp/packer/blob/v1.11.0-alpha/LICENSE"}
+      - {version: "1.11.0-alpha2", license: "BUSL-1.1", change_date: "2028-03-26", change_license: "MPL-2.0", source: "https://github.com/hashicorp/packer/blob/v1.11.0-alpha2/LICENSE"}
+      - {version: "1.11.0-beta", license: "BUSL-1.1", change_date: "2028-05-16", change_license: "MPL-2.0", source: "https://github.com/hashicorp/packer/blob/v1.11.0-beta/LICENSE"}
+      - {version: "1.12.0-alpha1", license: "BUSL-1.1", change_date: "2028-08-22", change_license: "MPL-2.0", source: "https://github.com/hashicorp/packer/blob/v1.12.0-alpha1/LICENSE"}
   - product: Vagrant
     names: ["vagrant", "github.com/hashicorp/vagrant"]
     ecosystems: ["os", "docker", "go"]
@@ -454,44 +603,128 @@ products:
       - {from: "24.2.5", through: "26.2.15", license: "CockroachDB-Software-License", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.5/LICENSE"}
     prereleases:
       - {version: "19.2.0-alpha.00000000", license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-alpha.00000000/LICENSE"}
-      - {version: "19.2.0-alpha.20190606", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-alpha.20190606/licenses/BSL.txt"}
-      - {version: "19.2.0-alpha.20190701", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-alpha.20190701/licenses/BSL.txt"}
-      - {version: "19.2.0-alpha.20190805", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-alpha.20190805/licenses/BSL.txt"}
-      - {version: "19.2.0-beta.20190930", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-beta.20190930/licenses/BSL.txt"}
-      - {version: "19.2.0-beta.20191014", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-beta.20191014/licenses/BSL.txt"}
-      - {version: "19.2.0-rc.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-rc.1/licenses/BSL.txt"}
-      - {version: "19.2.0-rc.2", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-rc.2/licenses/BSL.txt"}
-      - {version: "19.2.0-rc.3", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-rc.3/licenses/BSL.txt"}
-      - {version: "19.2.0-rc.4", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-rc.4/licenses/BSL.txt"}
-      - {version: "23.2.0-alpha.00000000", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.00000000/licenses/BSL.txt"}
-      - {version: "23.2.0-alpha.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.1/licenses/BSL.txt"}
-      - {version: "23.2.0-alpha.2", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.2/licenses/BSL.txt"}
-      - {version: "23.2.0-alpha.3", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.3/licenses/BSL.txt"}
-      - {version: "23.2.0-alpha.4", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.4/licenses/BSL.txt"}
-      - {version: "23.2.0-alpha.5", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.5/licenses/BSL.txt"}
-      - {version: "23.2.0-alpha.6", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.6/licenses/BSL.txt"}
-      - {version: "23.2.0-alpha.7", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.7/licenses/BSL.txt"}
-      - {version: "23.2.0-beta.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-beta.1/licenses/BSL.txt"}
-      - {version: "23.2.0-beta.2", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-beta.2/licenses/BSL.txt"}
-      - {version: "23.2.0-beta.3", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-beta.3/licenses/BSL.txt"}
-      - {version: "23.2.0-rc.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-rc.1/licenses/BSL.txt"}
-      - {version: "23.2.0-rc.2", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-rc.2/licenses/BSL.txt"}
-      - {version: "24.1.0-alpha.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-alpha.1/licenses/BSL.txt"}
-      - {version: "24.1.0-alpha.2", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-alpha.2/licenses/BSL.txt"}
-      - {version: "24.1.0-alpha.3", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-alpha.3/licenses/BSL.txt"}
-      - {version: "24.1.0-alpha.4", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-alpha.4/licenses/BSL.txt"}
-      - {version: "24.1.0-alpha.5", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-alpha.5/licenses/BSL.txt"}
-      - {version: "24.1.0-beta.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-beta.1/licenses/BSL.txt"}
-      - {version: "24.1.0-beta.2", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-beta.2/licenses/BSL.txt"}
-      - {version: "24.1.0-beta.3", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-beta.3/licenses/BSL.txt"}
-      - {version: "24.1.0-rc.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-rc.1/licenses/BSL.txt"}
-      - {version: "24.1.0-rc.2", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-rc.2/licenses/BSL.txt"}
-      - {version: "24.2.0-alpha.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.0-alpha.1/licenses/BSL.txt"}
-      - {version: "24.2.0-alpha.2", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.0-alpha.2/licenses/BSL.txt"}
-      - {version: "24.2.0-beta.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.0-beta.1/licenses/BSL.txt"}
-      - {version: "24.2.0-beta.2", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.0-beta.2/licenses/BSL.txt"}
-      - {version: "24.2.0-beta.3", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.0-beta.3/licenses/BSL.txt"}
-      - {version: "24.2.0-rc.1", license: "BUSL-1.1", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.0-rc.1/licenses/BSL.txt"}
+      - {version: "19.2.0-alpha.20190606", license: "BUSL-1.1", change_date: "2022-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-alpha.20190606/licenses/BSL.txt"}
+      - {version: "19.2.0-alpha.20190701", license: "BUSL-1.1", change_date: "2022-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-alpha.20190701/licenses/BSL.txt"}
+      - {version: "19.2.0-alpha.20190805", license: "BUSL-1.1", change_date: "2022-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-alpha.20190805/licenses/BSL.txt"}
+      - {version: "19.2.0-beta.20190930", license: "BUSL-1.1", change_date: "2022-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-beta.20190930/licenses/BSL.txt"}
+      - {version: "19.2.0-beta.20191014", license: "BUSL-1.1", change_date: "2022-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-beta.20191014/licenses/BSL.txt"}
+      - {version: "19.2.0-rc.1", license: "BUSL-1.1", change_date: "2022-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-rc.1/licenses/BSL.txt"}
+      - {version: "19.2.0-rc.2", license: "BUSL-1.1", change_date: "2022-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-rc.2/licenses/BSL.txt"}
+      - {version: "19.2.0-rc.3", license: "BUSL-1.1", change_date: "2022-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-rc.3/licenses/BSL.txt"}
+      - {version: "19.2.0-rc.4", license: "BUSL-1.1", change_date: "2022-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.0-rc.4/licenses/BSL.txt"}
+      - {version: "19.2.1-rc.1", license: "BUSL-1.1", change_date: "2022-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.1-rc.1/licenses/BSL.txt"}
+      - {version: "19.2.5-alpha-one-off", license: "BUSL-1.1", change_date: "2022-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v19.2.5-alpha-one-off/licenses/BSL.txt"}
+      - {version: "20.1.0-alpha.00000000", license: "BUSL-1.1", change_date: "2022-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.1.0-alpha.00000000/licenses/BSL.txt"}
+      - {version: "20.1.0-alpha.20191118", license: "BUSL-1.1", change_date: "2023-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.1.0-alpha.20191118/licenses/BSL.txt"}
+      - {version: "20.1.0-alpha.20200123", license: "BUSL-1.1", change_date: "2023-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.1.0-alpha.20200123/licenses/BSL.txt"}
+      - {version: "20.1.0-alpha20191216", license: "BUSL-1.1", change_date: "2023-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.1.0-alpha20191216/licenses/BSL.txt"}
+      - {version: "20.1.0-beta.1", license: "BUSL-1.1", change_date: "2023-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.1.0-beta.1/licenses/BSL.txt"}
+      - {version: "20.1.0-beta.2", license: "BUSL-1.1", change_date: "2023-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.1.0-beta.2/licenses/BSL.txt"}
+      - {version: "20.1.0-beta.3", license: "BUSL-1.1", change_date: "2023-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.1.0-beta.3/licenses/BSL.txt"}
+      - {version: "20.1.0-beta.4", license: "BUSL-1.1", change_date: "2023-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.1.0-beta.4/licenses/BSL.txt"}
+      - {version: "20.1.0-rc.1", license: "BUSL-1.1", change_date: "2023-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.1.0-rc.1/licenses/BSL.txt"}
+      - {version: "20.1.0-rc.2", license: "BUSL-1.1", change_date: "2023-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.1.0-rc.2/licenses/BSL.txt"}
+      - {version: "20.2.0-alpha.00000000", license: "BUSL-1.1", change_date: "2023-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.2.0-alpha.00000000/licenses/BSL.txt"}
+      - {version: "20.2.0-alpha.1", license: "BUSL-1.1", change_date: "2023-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.2.0-alpha.1/licenses/BSL.txt"}
+      - {version: "20.2.0-alpha.2", license: "BUSL-1.1", change_date: "2023-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.2.0-alpha.2/licenses/BSL.txt"}
+      - {version: "20.2.0-alpha.3", license: "BUSL-1.1", change_date: "2023-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.2.0-alpha.3/licenses/BSL.txt"}
+      - {version: "20.2.0-beta.1", license: "BUSL-1.1", change_date: "2023-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.2.0-beta.1/licenses/BSL.txt"}
+      - {version: "20.2.0-beta.2", license: "BUSL-1.1", change_date: "2023-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.2.0-beta.2/licenses/BSL.txt"}
+      - {version: "20.2.0-beta.3", license: "BUSL-1.1", change_date: "2023-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.2.0-beta.3/licenses/BSL.txt"}
+      - {version: "20.2.0-beta.4", license: "BUSL-1.1", change_date: "2023-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.2.0-beta.4/licenses/BSL.txt"}
+      - {version: "20.2.0-rc.1", license: "BUSL-1.1", change_date: "2023-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.2.0-rc.1/licenses/BSL.txt"}
+      - {version: "20.2.0-rc.2", license: "BUSL-1.1", change_date: "2023-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.2.0-rc.2/licenses/BSL.txt"}
+      - {version: "20.2.0-rc.3", license: "BUSL-1.1", change_date: "2023-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.2.0-rc.3/licenses/BSL.txt"}
+      - {version: "20.2.0-rc.4", license: "BUSL-1.1", change_date: "2023-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v20.2.0-rc.4/licenses/BSL.txt"}
+      - {version: "21.1.0-alpha.00000000", license: "BUSL-1.1", change_date: "2024-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.1.0-alpha.00000000/licenses/BSL.txt"}
+      - {version: "21.1.0-alpha.1", license: "BUSL-1.1", change_date: "2024-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.1.0-alpha.1/licenses/BSL.txt"}
+      - {version: "21.1.0-alpha.2", license: "BUSL-1.1", change_date: "2024-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.1.0-alpha.2/licenses/BSL.txt"}
+      - {version: "21.1.0-alpha.3", license: "BUSL-1.1", change_date: "2024-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.1.0-alpha.3/licenses/BSL.txt"}
+      - {version: "21.1.0-beta.1", license: "BUSL-1.1", change_date: "2024-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.1.0-beta.1/licenses/BSL.txt"}
+      - {version: "21.1.0-beta.2", license: "BUSL-1.1", change_date: "2024-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.1.0-beta.2/licenses/BSL.txt"}
+      - {version: "21.1.0-beta.3", license: "BUSL-1.1", change_date: "2024-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.1.0-beta.3/licenses/BSL.txt"}
+      - {version: "21.1.0-beta.4", license: "BUSL-1.1", change_date: "2024-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.1.0-beta.4/licenses/BSL.txt"}
+      - {version: "21.1.0-beta.5", license: "BUSL-1.1", change_date: "2024-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.1.0-beta.5/licenses/BSL.txt"}
+      - {version: "21.1.0-rc.1", license: "BUSL-1.1", change_date: "2024-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.1.0-rc.1/licenses/BSL.txt"}
+      - {version: "21.1.0-rc.2", license: "BUSL-1.1", change_date: "2024-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.1.0-rc.2/licenses/BSL.txt"}
+      - {version: "21.1.0-rc.3", license: "BUSL-1.1", change_date: "2024-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.1.0-rc.3/licenses/BSL.txt"}
+      - {version: "21.2.0-alpha.00000000", license: "BUSL-1.1", change_date: "2024-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.2.0-alpha.00000000/licenses/BSL.txt"}
+      - {version: "21.2.0-beta.1", license: "BUSL-1.1", change_date: "2024-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.2.0-beta.1/licenses/BSL.txt"}
+      - {version: "21.2.0-beta.2", license: "BUSL-1.1", change_date: "2024-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.2.0-beta.2/licenses/BSL.txt"}
+      - {version: "21.2.0-beta.3", license: "BUSL-1.1", change_date: "2024-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.2.0-beta.3/licenses/BSL.txt"}
+      - {version: "21.2.0-beta.4", license: "BUSL-1.1", change_date: "2024-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.2.0-beta.4/licenses/BSL.txt"}
+      - {version: "21.2.0-rc.1", license: "BUSL-1.1", change_date: "2024-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.2.0-rc.1/licenses/BSL.txt"}
+      - {version: "21.2.0-rc.2", license: "BUSL-1.1", change_date: "2024-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.2.0-rc.2/licenses/BSL.txt"}
+      - {version: "21.2.0-rc.3", license: "BUSL-1.1", change_date: "2024-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v21.2.0-rc.3/licenses/BSL.txt"}
+      - {version: "22.1.0-alpha.00000000", license: "BUSL-1.1", change_date: "2024-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.1.0-alpha.00000000/licenses/BSL.txt"}
+      - {version: "22.1.0-alpha.1", license: "BUSL-1.1", change_date: "2025-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.1.0-alpha.1/licenses/BSL.txt"}
+      - {version: "22.1.0-alpha.2", license: "BUSL-1.1", change_date: "2025-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.1.0-alpha.2/licenses/BSL.txt"}
+      - {version: "22.1.0-alpha.3", license: "BUSL-1.1", change_date: "2025-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.1.0-alpha.3/licenses/BSL.txt"}
+      - {version: "22.1.0-alpha.4", license: "BUSL-1.1", change_date: "2025-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.1.0-alpha.4/licenses/BSL.txt"}
+      - {version: "22.1.0-alpha.5", license: "BUSL-1.1", change_date: "2025-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.1.0-alpha.5/licenses/BSL.txt"}
+      - {version: "22.1.0-beta.1", license: "BUSL-1.1", change_date: "2025-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.1.0-beta.1/licenses/BSL.txt"}
+      - {version: "22.1.0-beta.2", license: "BUSL-1.1", change_date: "2025-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.1.0-beta.2/licenses/BSL.txt"}
+      - {version: "22.1.0-beta.3", license: "BUSL-1.1", change_date: "2025-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.1.0-beta.3/licenses/BSL.txt"}
+      - {version: "22.1.0-beta.4", license: "BUSL-1.1", change_date: "2025-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.1.0-beta.4/licenses/BSL.txt"}
+      - {version: "22.1.0-beta.5", license: "BUSL-1.1", change_date: "2025-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.1.0-beta.5/licenses/BSL.txt"}
+      - {version: "22.1.0-rc.1", license: "BUSL-1.1", change_date: "2025-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.1.0-rc.1/licenses/BSL.txt"}
+      - {version: "22.2.0-alpha.00000000", license: "BUSL-1.1", change_date: "2025-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.2.0-alpha.00000000/licenses/BSL.txt"}
+      - {version: "22.2.0-alpha.1", license: "BUSL-1.1", change_date: "2025-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.2.0-alpha.1/licenses/BSL.txt"}
+      - {version: "22.2.0-alpha.2", license: "BUSL-1.1", change_date: "2025-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.2.0-alpha.2/licenses/BSL.txt"}
+      - {version: "22.2.0-alpha.3", license: "BUSL-1.1", change_date: "2025-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.2.0-alpha.3/licenses/BSL.txt"}
+      - {version: "22.2.0-alpha.4", license: "BUSL-1.1", change_date: "2025-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.2.0-alpha.4/licenses/BSL.txt"}
+      - {version: "22.2.0-beta.1", license: "BUSL-1.1", change_date: "2025-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.2.0-beta.1/licenses/BSL.txt"}
+      - {version: "22.2.0-beta.2", license: "BUSL-1.1", change_date: "2025-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.2.0-beta.2/licenses/BSL.txt"}
+      - {version: "22.2.0-beta.3", license: "BUSL-1.1", change_date: "2025-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.2.0-beta.3/licenses/BSL.txt"}
+      - {version: "22.2.0-beta.4", license: "BUSL-1.1", change_date: "2025-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.2.0-beta.4/licenses/BSL.txt"}
+      - {version: "22.2.0-beta.5", license: "BUSL-1.1", change_date: "2025-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.2.0-beta.5/licenses/BSL.txt"}
+      - {version: "22.2.0-rc.1", license: "BUSL-1.1", change_date: "2025-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.2.0-rc.1/licenses/BSL.txt"}
+      - {version: "22.2.0-rc.2", license: "BUSL-1.1", change_date: "2025-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.2.0-rc.2/licenses/BSL.txt"}
+      - {version: "22.2.0-rc.3", license: "BUSL-1.1", change_date: "2025-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v22.2.0-rc.3/licenses/BSL.txt"}
+      - {version: "23.1.0-alpha.00000000", license: "BUSL-1.1", change_date: "2026-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.1.0-alpha.00000000/licenses/BSL.txt"}
+      - {version: "23.1.0-alpha.1", license: "BUSL-1.1", change_date: "2026-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.1.0-alpha.1/licenses/BSL.txt"}
+      - {version: "23.1.0-alpha.2", license: "BUSL-1.1", change_date: "2026-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.1.0-alpha.2/licenses/BSL.txt"}
+      - {version: "23.1.0-alpha.3", license: "BUSL-1.1", change_date: "2026-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.1.0-alpha.3/licenses/BSL.txt"}
+      - {version: "23.1.0-alpha.4", license: "BUSL-1.1", change_date: "2026-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.1.0-alpha.4/licenses/BSL.txt"}
+      - {version: "23.1.0-alpha.5", license: "BUSL-1.1", change_date: "2026-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.1.0-alpha.5/licenses/BSL.txt"}
+      - {version: "23.1.0-alpha.6", license: "BUSL-1.1", change_date: "2026-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.1.0-alpha.6/licenses/BSL.txt"}
+      - {version: "23.1.0-alpha.7", license: "BUSL-1.1", change_date: "2026-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.1.0-alpha.7/licenses/BSL.txt"}
+      - {version: "23.1.0-alpha.8", license: "BUSL-1.1", change_date: "2026-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.1.0-alpha.8/licenses/BSL.txt"}
+      - {version: "23.1.0-alpha.9", license: "BUSL-1.1", change_date: "2026-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.1.0-alpha.9/licenses/BSL.txt"}
+      - {version: "23.1.0-beta.1", license: "BUSL-1.1", change_date: "2026-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.1.0-beta.1/licenses/BSL.txt"}
+      - {version: "23.1.0-beta.2", license: "BUSL-1.1", change_date: "2026-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.1.0-beta.2/licenses/BSL.txt"}
+      - {version: "23.1.0-beta.3", license: "BUSL-1.1", change_date: "2026-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.1.0-beta.3/licenses/BSL.txt"}
+      - {version: "23.1.0-rc.1", license: "BUSL-1.1", change_date: "2026-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.1.0-rc.1/licenses/BSL.txt"}
+      - {version: "23.1.0-rc.2", license: "BUSL-1.1", change_date: "2026-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.1.0-rc.2/licenses/BSL.txt"}
+      - {version: "23.2.0-alpha.00000000", license: "BUSL-1.1", change_date: "2026-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.00000000/licenses/BSL.txt"}
+      - {version: "23.2.0-alpha.1", license: "BUSL-1.1", change_date: "2026-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.1/licenses/BSL.txt"}
+      - {version: "23.2.0-alpha.2", license: "BUSL-1.1", change_date: "2026-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.2/licenses/BSL.txt"}
+      - {version: "23.2.0-alpha.3", license: "BUSL-1.1", change_date: "2026-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.3/licenses/BSL.txt"}
+      - {version: "23.2.0-alpha.4", license: "BUSL-1.1", change_date: "2026-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.4/licenses/BSL.txt"}
+      - {version: "23.2.0-alpha.5", license: "BUSL-1.1", change_date: "2026-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.5/licenses/BSL.txt"}
+      - {version: "23.2.0-alpha.6", license: "BUSL-1.1", change_date: "2026-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.6/licenses/BSL.txt"}
+      - {version: "23.2.0-alpha.7", license: "BUSL-1.1", change_date: "2026-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-alpha.7/licenses/BSL.txt"}
+      - {version: "23.2.0-beta.1", license: "BUSL-1.1", change_date: "2026-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-beta.1/licenses/BSL.txt"}
+      - {version: "23.2.0-beta.2", license: "BUSL-1.1", change_date: "2026-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-beta.2/licenses/BSL.txt"}
+      - {version: "23.2.0-beta.3", license: "BUSL-1.1", change_date: "2026-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-beta.3/licenses/BSL.txt"}
+      - {version: "23.2.0-rc.1", license: "BUSL-1.1", change_date: "2026-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-rc.1/licenses/BSL.txt"}
+      - {version: "23.2.0-rc.2", license: "BUSL-1.1", change_date: "2026-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v23.2.0-rc.2/licenses/BSL.txt"}
+      - {version: "24.1.0-alpha.1", license: "BUSL-1.1", change_date: "2027-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-alpha.1/licenses/BSL.txt"}
+      - {version: "24.1.0-alpha.2", license: "BUSL-1.1", change_date: "2027-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-alpha.2/licenses/BSL.txt"}
+      - {version: "24.1.0-alpha.3", license: "BUSL-1.1", change_date: "2027-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-alpha.3/licenses/BSL.txt"}
+      - {version: "24.1.0-alpha.4", license: "BUSL-1.1", change_date: "2027-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-alpha.4/licenses/BSL.txt"}
+      - {version: "24.1.0-alpha.5", license: "BUSL-1.1", change_date: "2027-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-alpha.5/licenses/BSL.txt"}
+      - {version: "24.1.0-beta.1", license: "BUSL-1.1", change_date: "2027-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-beta.1/licenses/BSL.txt"}
+      - {version: "24.1.0-beta.2", license: "BUSL-1.1", change_date: "2027-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-beta.2/licenses/BSL.txt"}
+      - {version: "24.1.0-beta.3", license: "BUSL-1.1", change_date: "2027-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-beta.3/licenses/BSL.txt"}
+      - {version: "24.1.0-rc.1", license: "BUSL-1.1", change_date: "2027-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-rc.1/licenses/BSL.txt"}
+      - {version: "24.1.0-rc.2", license: "BUSL-1.1", change_date: "2027-04-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v24.1.0-rc.2/licenses/BSL.txt"}
+      - {version: "24.2.0-alpha.1", license: "BUSL-1.1", change_date: "2027-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.0-alpha.1/licenses/BSL.txt"}
+      - {version: "24.2.0-alpha.2", license: "BUSL-1.1", change_date: "2027-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.0-alpha.2/licenses/BSL.txt"}
+      - {version: "24.2.0-beta.1", license: "BUSL-1.1", change_date: "2027-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.0-beta.1/licenses/BSL.txt"}
+      - {version: "24.2.0-beta.2", license: "BUSL-1.1", change_date: "2027-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.0-beta.2/licenses/BSL.txt"}
+      - {version: "24.2.0-beta.3", license: "BUSL-1.1", change_date: "2027-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.0-beta.3/licenses/BSL.txt"}
+      - {version: "24.2.0-rc.1", license: "BUSL-1.1", change_date: "2027-10-01", change_license: "Apache-2.0", source: "https://github.com/cockroachdb/cockroach/blob/v24.2.0-rc.1/licenses/BSL.txt"}
   - product: Sentry
     names: ["sentry"]
     ecosystems: ["pip"]

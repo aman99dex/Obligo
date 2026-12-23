@@ -136,6 +136,10 @@ def test_evaluator_prefers_the_release_over_declared_licence_and_name_rules(rule
         ("terraform", "1.6.0-alpha20230719", "MPL-2.0"),
         ("terraform", "1.6.0-alpha20230816", "BUSL-1.1"),
         ("grafana", "8.0.0-beta1", "AGPL-3.0"),
+        ("redis", "8.0-rc1-alpine", "RSALv2 OR SSPL-1.0"),  # the image's base is no part of it
+        ("redis", "8.0-rc1-alpine3.21", "RSALv2 OR SSPL-1.0"),
+        ("redis", "8.0-rc1-bookworm", "RSALv2 OR SSPL-1.0"),
+        ("redis", "8.0-rc9-alpine", "UNRECOGNIZED-LICENSE"),
         ("terraform", "1.6.0-dev", "UNRECOGNIZED-LICENSE"),  # no such tag: not guessed
         ("terraform", "1.8.0-rc1", "BUSL-1.1"),  # the same licence on both sides
     ],
@@ -163,3 +167,18 @@ def test_fsl_version_and_conversion(version, day, expected):
 def test_every_fsl_entry_has_a_conversion_date():
     entries = [e for p in _products().values() for e in p["releases"] if "FSL" in e["license"]]
     assert entries and all(e["change_date"] and e["change_license"] for e in entries)
+
+
+@pytest.mark.parametrize(
+    ("version", "day", "expected"),
+    [
+        # Its BSL.txt has a change date of its own: 2025-04-01.
+        ("22.1.0-beta.1", TODAY, "Apache-2.0"),
+        ("22.1.0-beta.1", date(2025, 1, 1), "BUSL-1.1"),
+        # Not in the data: the licence is the one on both sides, the date is unknown.
+        ("22.1.0-beta.99", TODAY, "BUSL-1.1"),
+    ],
+)
+def test_prerelease_converts_on_the_date_in_its_own_licence_file(version, day, expected):
+    package = Package(name="cockroachdb", version=version, ecosystem="os", source="test")
+    assert release_license(package, day).license_id == expected

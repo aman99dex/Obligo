@@ -23,6 +23,12 @@ _DATA = Path(__file__).parent / "license_history.yaml"
 _PRERELEASE_RE = re.compile(
     r"[-.~_+]?(alpha|beta|rc|pre|dev|snapshot|milestone|nightly|canary|m\d|a\d|b\d)", re.I
 )
+# How it was packed, not what: Debian revisions, build metadata, base images.
+_PACKAGING_RE = re.compile(
+    r"(-\d|\+|-(alpine|slim|debian|bookworm|bullseye|buster|trixie|ubuntu|focal|jammy|noble"
+    r"|windowsservercore|nanoserver|ubi|linux|amd64|arm64)).*$",
+    re.I,
+)
 _VERSION_RE = re.compile(r"^(?:\d+:)?[vr]?(\d+(?:\.\d+){0,3})(.*)$")  # deb epoch, v/r prefix
 
 
@@ -69,23 +75,40 @@ def effective_license(package: Package) -> str:
 
 
 def _suffix(version: str | None) -> str:
-    """What follows the numbers, without a distribution's own revision:
-    "~rc1" for "5:8.0~rc1-1~deb12"."""
+    """What follows the numbers, without a distribution's own revision or an
+    image variant: "~rc1" for "5:8.0~rc1-1~deb12" and "8.0-rc1-alpine3.20"."""
     match = _VERSION_RE.match((version or "").strip())
-    return re.sub(r"(-\d|\+).*$", "", match.group(2)) if match else ""
+    return _PACKAGING_RE.sub("", match.group(2)) if match else ""
 
 
 def _prerelease_key(version: str | None) -> tuple:
     return parse_version(version), re.sub(r"[^a-z0-9]", "", _suffix(version).lower())
 
 
-def _prerelease_license(product: dict, package: Package, version: tuple) -> ReleaseLicense:
+def _current(entry: dict, product: dict, package: Package, today: date | None) -> ReleaseLicense:
+    """The entry's licence, or the one it has turned into by now."""
+    if "change_date" in entry:
+        changed = date.fromisoformat(entry["change_date"])
+        if changed <= (today or date.today()):
+            return ReleaseLicense(
+                entry["change_license"],
+                entry["source"],
+                f"{product['product']} {package.version} was released under {entry['license']} and "
+                f"converted to {entry['change_license']} on its change date, {changed}.",
+            )
+    return ReleaseLicense(entry["license"], entry["source"])
+
+
+def _prerelease_license(
+    product: dict, package: Package, version: tuple, today: date | None
+) -> ReleaseLicense:
     """8.0-rc1 sorts before 8.0.0 but may carry the licence of either side. So:
     the licence file of that very tag, or what the releases on both sides
     agree on, or nothing."""
     for entry in product.get("prereleases") or []:
         if _prerelease_key(entry["version"]) == _prerelease_key(package.version):
-            return ReleaseLicense(entry["license"], entry["source"])
+            return _current(entry, product, package, today)
+    # No change date here: it would have to come from the tag's own file.
     before = [r for r in product["releases"] if r["low"] < version]
     upto = [r for r in product["releases"] if r["low"] <= version]
     if before and before[-1]["license"] == upto[-1]["license"]:
@@ -104,19 +127,12 @@ def release_license(package: Package, today: date | None = None) -> ReleaseLicen
     if product is None or version is None:
         return None
     if _PRERELEASE_RE.match(_suffix(package.version)):
-        return _prerelease_license(product, package, version)
+        return _prerelease_license(product, package, version, today)
     entry = next((r for r in reversed(product["releases"]) if r["low"] <= version), None)
     if entry is None:
         return None
     # A change date belongs to the releases it was read from. A release newer
     # than the last one checked gets the licence but not the date.
-    if "change_date" in entry and version <= entry["high"]:
-        changed = date.fromisoformat(entry["change_date"])
-        if changed <= (today or date.today()):
-            return ReleaseLicense(
-                entry["change_license"],
-                entry["source"],
-                f"{product['product']} {package.version} was released under {entry['license']} and "
-                f"converted to {entry['change_license']} on its change date, {changed}.",
-            )
+    if version <= entry["high"]:
+        return _current(entry, product, package, today)
     return ReleaseLicense(entry["license"], entry["source"])

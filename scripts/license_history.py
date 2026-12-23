@@ -11,7 +11,8 @@ shipped in the tag is worth trusting.
 
 Pre-releases are recorded one by one where the release before and the release
 after them have different licences (terraform 1.6.0-alpha20230719 is MPL, 1.6.0
-is BUSL): their number alone does not say which side they are on.
+is BUSL): their number alone does not say which side they are on. So are those
+whose own licence file gives a change date, which need not be their release's.
 
     python scripts/license_history.py            # needs `gh auth login`
 
@@ -211,10 +212,10 @@ _PRE_RE = r"(\d+\.\d+(?:\.\d+)?)([-.]?(?:alpha|beta|rc|m\d|preview|dev|pre|snaps
 def _prereleases(
     repo: str, tag_re: str, dates: dict[str, date], files: list[str], runs: list[dict]
 ):
-    """{version, license, source} of each pre-release between two licences."""
+    """The facts of each pre-release between two licences or with a change date."""
     prefix = tag_re.split("(", 1)[0]
     ends = [(parse_version(run["from"]) or (0,) * 4, run["key"]["license"]) for run in runs]
-    found = []
+    wanted = []
     for tag in sorted(dates):
         m = re.match(prefix + _PRE_RE, tag, re.I)
         if not m or m[2].endswith("-int"):  # Redis's internal test builds
@@ -222,11 +223,21 @@ def _prereleases(
         base = parse_version(m[1]) or (0,) * 4
         before = [lic for low, lic in ends if low < base]
         upto = [lic for low, lic in ends if low <= base]
-        if before and before[-1] != upto[-1] and (fact := _inspect(repo, tag, None, files)):
-            found.append(
-                {"version": m[1] + m[2], "license": fact["license"], "source": fact["source"]}
-            )
-    return found
+        between = bool(before) and before[-1] != upto[-1]
+        if between or upto and upto[-1].startswith(("BUSL", "FSL")):
+            wanted.append((base, m[1] + m[2], tag, between))
+    wanted.sort()
+    with ThreadPoolExecutor(24) as pool:
+        facts = list(pool.map(lambda w: _inspect(repo, w[2], dates[w[2]], files), wanted))
+    return [
+        {
+            "version": version,
+            **{k: v for k, v in fact.items() if k != "source"},
+            "source": fact["source"],
+        }
+        for (_, version, _tag, between), fact in zip(wanted, facts, strict=True)
+        if fact and (between or "change_date" in fact)
+    ]
 
 
 def _inspect(repo: str, tag: str, published: date | None, files: list[str]) -> dict | None:
@@ -274,7 +285,8 @@ def main() -> int:
         "# results; `source` is the licence file at `from`. `change_date` on a BUSL-1.1",
         "# or FSL entry is the date it converts to `change_license`: the explicit date in",
         "# the file, or publication date + 4 years (HashiCorp) or + 2 years (FSL) where",
-        "# the file says so. `prereleases` lists those between two different licences.",
+        "# the file says so. `prereleases` lists those between two different licences,",
+        "# and those with a change date of their own.",
         f"generated: {date.today().isoformat()}",
         "products:",
     ]
