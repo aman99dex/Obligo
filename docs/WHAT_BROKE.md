@@ -41,6 +41,11 @@ in Flask's lockfile and 46 of 77 in Poetry's.
 Boost licence. The wrong id went into every CycloneDX file. Found by scanning Terraform's image and
 comparing with a label.
 
+**Running Grafana unmodified was critical.** Its binary contains AGPL Go modules, and every module
+found in an image counted as a library of *your* product. The benchmark's image check missed it because
+it only compared the short name `grafana`. Go records the main module in each binary, so modules inside
+a published program are now treated as part of that program.
+
 ## Silence that looked like success
 
 **spring-petclinic scanned clean.** There was no Java support and nothing said so. The same held for

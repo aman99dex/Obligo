@@ -18,7 +18,12 @@ from datetime import datetime, timezone
 from obligo.core.sbom import SBOM, Package
 from obligo.errors import ObligoError
 from obligo.scanner.codebase import _capture_scanner_warnings, fill_missing_licenses
-from obligo.scanner.sbom_file import join_licenses, parse_purl
+from obligo.scanner.sbom_file import (
+    join_licenses,
+    mark_third_party_programs,
+    parse_purl,
+    set_go_versions_from_tag,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -107,8 +112,10 @@ def scan_docker_image(image_ref: str, online: bool = True) -> SBOM:
         # ".redis-rundeps": a bookmark made by `apk add --virtual`, not software.
         if not (artifact.get("type") == "apk" and artifact.get("name", "").startswith("."))
     ]
+    set_go_versions_from_tag(packages, image_ref)
     with _capture_scanner_warnings(warnings):
         fill_missing_licenses(packages, online)
+    mark_third_party_programs(packages)
 
     return SBOM(
         packages=packages,
@@ -131,8 +138,6 @@ def _to_package(artifact: dict, image_ref: str) -> Package:
     ecosystem = _map_ecosystem(artifact_type)
     if ecosystem == "maven" and (parsed := parse_purl(artifact.get("purl") or "")):
         name = parsed[1]  # syft names a jar by its artifactId alone
-    if ecosystem == "go" and str(version).startswith(("v0.0.0-", "UNKNOWN", "(devel)")):
-        version = _tag_version(image_ref, name) or version
     return Package(
         name=name,
         version=version,
@@ -140,16 +145,8 @@ def _to_package(artifact: dict, image_ref: str) -> Package:
         ecosystem=ecosystem,  # type: ignore[arg-type]
         source=image_ref,
         path=_first_location(artifact),
+        main_module=(artifact.get("metadata") or {}).get("mainModule"),
     )
-
-
-def _tag_version(image_ref: str, module: str) -> str | None:
-    """Release version of an image's main Go binary from the image tag, when
-    the binary itself only carries a pseudo-version: hashicorp/terraform:1.6.6
-    reports github.com/hashicorp/terraform v0.0.0-20231213175811-..."""
-    repository, _, tag = image_ref.partition("@")[0].rpartition(":")
-    same_name = repository.rsplit("/", 1)[-1] == module.rsplit("/", 1)[-1]
-    return tag if same_name and re.match(r"v?\d+\.\d+", tag) else None
 
 
 _SYFT_TYPES = {

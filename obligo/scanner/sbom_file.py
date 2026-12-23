@@ -5,12 +5,15 @@ the licence evaluation.
 """
 
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote
 
+from obligo.core.license_normalize import NO_LICENSE_FOUND, UNRECOGNIZED_LICENSE
 from obligo.core.sbom import SBOM, Package
 from obligo.errors import ObligoError
+from obligo.license_db.history import release_license
 
 _PURL_ECOSYSTEMS = {
     "npm": "npm",
@@ -61,6 +64,36 @@ def join_licenses(values: list[str], ecosystem: str) -> str | None:
     return joiner.join(f"({v})" for v in values) or None
 
 
+def set_go_versions_from_tag(packages: list[Package], image_ref: str) -> None:
+    """Take an image's main Go module version from the image tag when the
+    binary has none: hashicorp/terraform:1.6.6 reports
+    github.com/hashicorp/terraform v0.0.0-20231213175811-..."""
+    repository, _, tag = image_ref.partition("@")[0].rpartition(":")
+    if not re.match(r"v?\d+\.\d+", tag):
+        return
+    for package in packages:
+        if (
+            package.ecosystem == "go"
+            and str(package.version).startswith(("v0.0.0-", "UNKNOWN", "(devel)"))
+            and package.name.rsplit("/", 1)[-1] == repository.rsplit("/", 1)[-1]
+        ):
+            package.version = tag
+
+
+def mark_third_party_programs(packages: list[Package]) -> None:
+    """A Go module inside a published program (Grafana's binary contains AGPL
+    libraries) is not linked into the user's code. A binary whose main module
+    has no known public licence may be the user's own and stays unmarked."""
+    published = {
+        p.name
+        for p in packages
+        if p.name == p.main_module
+        and (release_license(p) or p.license_id not in (UNRECOGNIZED_LICENSE, NO_LICENSE_FOUND))
+    }
+    for package in packages:
+        package.third_party_program = package.main_module in published
+
+
 def _cyclonedx_components(document: dict) -> list[dict]:
     found = []
     stack = list(document.get("components") or [])
@@ -82,7 +115,12 @@ def _cyclonedx_package(component: dict, source: str) -> Package | None:
             values.append(value)
     group = component.get("group")
     name = f"{group}/{component.get('name')}" if group else component.get("name")
-    return _package(name, component.get("version"), component.get("purl"), values, source)
+    package = _package(name, component.get("version"), component.get("purl"), values, source)
+    if package:
+        for item in component.get("properties") or []:
+            if item.get("name") == "syft:metadata:mainModule":
+                package.main_module = item.get("value")
+    return package
 
 
 def _spdx_package(entry: dict, source: str) -> Package | None:
@@ -134,7 +172,10 @@ def scan_sbom_file(path: Path, online: bool = True) -> SBOM:
         ) from exc
     document = document if isinstance(document, dict) else {}
     try:
+        image_ref = ""
         if document.get("bomFormat") == "CycloneDX":
+            subject = (document.get("metadata") or {}).get("component") or {}
+            image_ref = f"{subject.get('name')}:{subject.get('version')}"
             candidates = [_cyclonedx_package(c, path.name) for c in _cyclonedx_components(document)]
         elif str(document.get("spdxVersion", "")).startswith("SPDX-2"):
             described = set(document.get("documentDescribes") or []) | {
@@ -155,8 +196,10 @@ def scan_sbom_file(path: Path, online: bool = True) -> SBOM:
 
     packages = [p for p in candidates if p]
     warnings: list[str] = []
+    set_go_versions_from_tag(packages, image_ref)
     with _capture_scanner_warnings(warnings):
         fill_missing_licenses(packages, online)
+    mark_third_party_programs(packages)
     if not packages:
         warnings.append(f"{path} lists no packages")
     return SBOM(

@@ -118,7 +118,7 @@ class _BranchEval:
 
 
 def _violations(rule: LicenseRule, context: Context, package: Package) -> list[Violation]:
-    standalone = package.ecosystem in _STANDALONE_ECOSYSTEMS
+    standalone = package.third_party_program or package.ecosystem in _STANDALONE_ECOSYSTEMS
     return [
         violation
         for violation in rule.violations

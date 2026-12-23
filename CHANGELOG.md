@@ -31,6 +31,8 @@ Changed
   id still work.
 - For `A OR B`, the milder side is assumed to be chosen and the other is reported as info.
 - Missing metadata in images is `unknown`, not "no licence".
+- Go modules inside a published program (AGPL code in the Grafana binary) are no longer treated as
+  libraries of your product.
 - Registry answers are cached for 90 days and failures never. Old caches are discarded.
 
 Fixed

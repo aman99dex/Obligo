@@ -12,7 +12,7 @@ Registries hold what the author typed. A package that declares MIT and vendors a
 
 ## A GPL library is assumed to be part of your program
 
-A runtime dependency is treated as linked into the application. If you only run it as a separate process, the critical finding is wrong for you: waive it. The reverse holds for OS packages and image binaries, which are treated as separate programs.
+A runtime dependency is treated as linked into the application. If you only run it as a separate process, the critical finding is wrong for you: waive it. The reverse holds for OS packages and image binaries, which are treated as separate programs. In an image, Go modules inside a published program are recognised as that program's own. Libraries of other languages inside someone else's program are not.
 
 ## Obligo only knows about modifications you tell it about
 

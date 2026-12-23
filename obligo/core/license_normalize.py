@@ -1,6 +1,6 @@
 """
-Normalizes raw license strings reported by license-checker, pip-licenses, and
-syft into canonical ids matching those used in the license_db rules. Never
+Normalizes the licence strings found in package metadata, registries and
+syft output into canonical ids matching those used in the license_db rules. Never
 raises and never returns None.
 
 Two distinct "we don't have a real license id" outcomes, on purpose:

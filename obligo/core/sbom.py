@@ -26,6 +26,10 @@ class Package(BaseModel):
     path: str | None = None
     # Needed only to build or test the project, so never shipped to anyone.
     dev: bool = False
+    # Go only: the main module of the binary this module was compiled into.
+    main_module: str | None = None
+    # Belongs to a program someone else published, not to the user's own.
+    third_party_program: bool = False
 
 
 class SBOM(BaseModel):

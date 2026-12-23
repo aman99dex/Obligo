@@ -3,12 +3,18 @@
 import json
 import shutil
 import subprocess
+from datetime import datetime
 
 import pytest
 
+from obligo.core.context import Company, Context
+from obligo.core.evaluator import evaluate
+from obligo.core.sbom import SBOM, Package
 from obligo.errors import ObligoError
+from obligo.license_db.loader import load_rules
+from obligo.scanner.codebase import fill_missing_licenses
 from obligo.scanner.docker_image import scan_docker_image
-from obligo.scanner.sbom_file import parse_purl, scan_sbom_file
+from obligo.scanner.sbom_file import mark_third_party_programs, parse_purl, scan_sbom_file
 
 
 def test_scan_docker_image_maps_types_and_joins_licences(monkeypatch):
@@ -86,6 +92,30 @@ def test_go_binary_with_pseudo_version_takes_the_image_tag(monkeypatch):
     artifact |= {"name": "github.com/grafana/grafana", "version": "UNKNOWN"}
     output = json.dumps({"artifacts": [artifact]})
     assert scan_docker_image("grafana/grafana:10.4.0", online=False).packages[0].version == "10.4.0"
+
+
+def test_agpl_module_inside_a_published_program_is_not_your_library():
+    # Running the unmodified Grafana image was critical: its binary contains
+    # AGPL modules, and those looked like libraries of the user's product.
+    def severities(main):
+        packages = [
+            Package(name=main, version="10.4.0", ecosystem="go", source="x", main_module=main),
+            Package(name="github.com/grafana/tempo", raw_license="AGPL-3.0", ecosystem="go",
+                    source="x", main_module=main),
+        ]  # fmt: skip
+        fill_missing_licenses(packages, online=False)
+        mark_third_party_programs(packages)
+        sbom = SBOM(packages=packages, scan_target="x", scanned_at=datetime.now(), scanner="x")
+        context = Context(
+            deployment_model="saas",
+            company=Company(employee_count=5, total_funding_usd=1),
+            users_interact_over_network=True,
+            source_is_proprietary=True,
+        )
+        return {f.severity for f in evaluate(sbom, context, load_rules())}
+
+    assert "critical" not in severities("github.com/grafana/grafana")
+    assert "critical" in severities("github.com/acme/private-app")
 
 
 @pytest.mark.parametrize(
