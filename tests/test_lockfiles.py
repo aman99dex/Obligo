@@ -3,17 +3,26 @@ registry lookup with mocked HTTP, and the scan_codebase fallback wiring."""
 
 import json
 
-import obligo.scanner.lockfiles as lockfiles
+import pytest
+
+from obligo.scanner import registry
+from obligo.scanner.codebase import scan_codebase
 from obligo.scanner.lockfiles import (
-    LockedPackage,
+    _parse_cargo_lock,
     _parse_composer_lock,
+    _parse_csproj,
     _parse_gemfile_lock,
+    _parse_go_mod,
+    _parse_gradle_lockfile,
     _parse_package_lock,
     _parse_pnpm_lock,
+    _parse_poetry_lock,
     _parse_requirements_txt,
-    _parse_toml_package_array,
+    _parse_uv_lock,
     _parse_yarn_lock,
-    scan_lockfile,
+    read_node_modules,
+    read_nuget_assets,
+    read_venv,
 )
 
 
@@ -84,29 +93,34 @@ def test_parse_pnpm_lock(tmp_path):
     assert packages == {"@scope/pkg": "1.2.3", "lodash": "4.17.21"}
 
 
-def test_parse_poetry_and_cargo_lock_shape(tmp_path):
+def test_parse_poetry_lock(tmp_path):
     content = (
         '[[package]]\nname = "requests"\nversion = "2.31.0"\n\n'
         '[[package]]\nname = "pymupdf"\nversion = "1.24.0"\n'
     )
     path = tmp_path / "poetry.lock"
     path.write_text(content)
-    packages = {p.name: p.version for p in _parse_toml_package_array(path)}
+    packages = {p.name: p.version for p in _parse_poetry_lock(path)}
     assert packages == {"requests": "2.31.0", "pymupdf": "1.24.0"}
 
 
-def test_parse_requirements_txt_only_exact_pins(tmp_path):
+def test_parse_requirements_txt_keeps_unpinned_without_a_version(tmp_path):
     content = (
         "requests==2.31.0\n"
         "uvicorn[standard]==0.29.0\n"
-        "flask>=2.0\n"  # range: not trustworthy without a resolver
+        "flask>=2.0\n"  # range: reported, with no version
         "# comment\n"
         "pydantic==2.7.0 ; python_version >= '3.10'\n"
     )
     path = tmp_path / "requirements.txt"
     path.write_text(content)
     packages = {p.name: p.version for p in _parse_requirements_txt(path)}
-    assert packages == {"requests": "2.31.0", "uvicorn": "0.29.0", "pydantic": "2.7.0"}
+    assert packages == {
+        "requests": "2.31.0",
+        "uvicorn": "0.29.0",
+        "flask": None,
+        "pydantic": "2.7.0",
+    }
 
 
 def test_parse_gemfile_lock(tmp_path):
@@ -143,93 +157,338 @@ def test_parse_composer_lock_carries_licenses_offline(tmp_path):
     assert packages["phpunit/phpunit"].raw_license == "BSD-3-Clause"
 
 
-def test_scan_lockfile_offline_marks_licenses_unrecognized_not_missing(tmp_path):
-    # Offline, unresolved licenses must land in the "unknown" bucket
-    # (UNRECOGNIZED-LICENSE), NOT the NO-LICENSE-FOUND rule — offline-ness
-    # is our blindness, not the package's missing license.
-    (tmp_path / "package-lock.json").write_text(
-        json.dumps({"lockfileVersion": 3, "packages": {"node_modules/express": {"version": "4.19.2"}}})
-    )
-    packages = scan_lockfile("npm", tmp_path, online=False)
-    assert len(packages) == 1
-    assert packages[0].license_id == "UNRECOGNIZED-LICENSE"
+LOCK_WITH = '{"lockfileVersion": 3, "packages": {"node_modules/express": {"version": "4.19.2"%s}}}'
 
 
-def test_scan_lockfile_online_resolves_via_registry(tmp_path, monkeypatch):
-    (tmp_path / "package-lock.json").write_text(
-        json.dumps({"lockfileVersion": 3, "packages": {"node_modules/express": {"version": "4.19.2"}}})
-    )
-    monkeypatch.setattr(lockfiles, "_npm_license", lambda name, version: "MIT")
-    monkeypatch.setattr(
-        lockfiles, "_REGISTRY_LOOKUPS", {**lockfiles._REGISTRY_LOOKUPS, "npm": lambda n, v: "MIT"}
-    )
-    # Isolate the persistent cache from the real home directory.
-    monkeypatch.setattr(lockfiles, "_CACHE_PATH", tmp_path / "cache.json")
-
-    packages = scan_lockfile("npm", tmp_path, online=True)
-    assert packages[0].license_id == "MIT"
-    # The lookup result was cached for the next run.
-    cache = json.loads((tmp_path / "cache.json").read_text())
-    assert cache == {"npm:express@4.19.2": "MIT"}
+def by_name(packages):
+    return {p.name: p for p in packages}
 
 
-def test_scan_lockfile_composer_needs_no_network(tmp_path):
-    (tmp_path / "composer.lock").write_text(
-        json.dumps({"packages": [{"name": "monolog/monolog", "version": "3.5.0", "license": ["MIT"]}]})
-    )
-    packages = scan_lockfile("composer", tmp_path, online=False)
-    assert packages[0].license_id == "MIT"
+def write(directory, **files):
+    for name, content in files.items():
+        path = directory / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content if isinstance(content, str) else json.dumps(content), encoding="utf-8")
 
 
-def test_scan_lockfile_no_lockfile_returns_empty(tmp_path):
-    assert scan_lockfile("npm", tmp_path, online=False) == []
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch, tmp_path_factory):
+    """Fails any test that reaches for the internet, and keeps the licence
+    cache out of the real home directory."""
+
+    def refuse(url):
+        raise AssertionError(f"unexpected request: {url}")
+
+    monkeypatch.setattr(registry, "fetch", refuse)
+    monkeypatch.setattr(registry, "_CACHE_PATH", tmp_path_factory.mktemp("cache") / "cache.json")
 
 
-def test_scan_lockfile_malformed_lockfile_degrades(tmp_path):
-    (tmp_path / "package-lock.json").write_text("{not json")
-    assert scan_lockfile("npm", tmp_path, online=False) == []
-
-
-def test_scan_codebase_falls_back_to_lockfile_when_tool_missing(tmp_path, monkeypatch):
-    # A bare checkout: package.json + package-lock.json, no node_modules, no
-    # license-checker — previously scanned silently clean.
-    import shutil as _shutil
-
-    from obligo.scanner.codebase import scan_codebase
-
-    (tmp_path / "package.json").write_text(json.dumps({"name": "app", "version": "1.0.0"}))
-    (tmp_path / "package-lock.json").write_text(
-        json.dumps({"lockfileVersion": 3, "packages": {"node_modules/leftpad": {"version": "1.0.0"}}})
-    )
-    monkeypatch.setattr(_shutil, "which", lambda name: None)
-
+def test_offline_licences_are_unrecognized_not_missing(tmp_path):
+    # Offline-ness is our blindness, not the package's missing licence, so it
+    # must not land on the NO-LICENSE-FOUND rule.
+    write(tmp_path, **{"package-lock.json": LOCK_WITH % ""})
     sbom = scan_codebase(tmp_path, online=False)
-    assert [p.name for p in sbom.packages] == ["leftpad"]
-    assert any("fell back to package-lock.json" in w for w in sbom.warnings)
+    assert sbom.packages[0].license_id == "UNRECOGNIZED-LICENSE"
+    assert any("--offline" in w for w in sbom.warnings)
 
 
-def test_pypi_license_prefers_classifiers(monkeypatch):
-    monkeypatch.setattr(
-        lockfiles,
-        "_fetch_json",
-        lambda url: {
-            "info": {
-                "license": "long license text " * 20,
-                "classifiers": [
-                    "License :: OSI Approved :: MIT License",
-                    "Programming Language :: Python :: 3",
-                ],
+def test_licence_recorded_in_package_lock_needs_no_network(tmp_path):
+    write(tmp_path, **{"package-lock.json": LOCK_WITH % ', "license": "MIT"'})
+    assert scan_codebase(tmp_path).packages[0].license_id == "MIT"
+
+
+def test_registry_answer_is_cached(tmp_path, monkeypatch):
+    write(tmp_path, **{"package-lock.json": LOCK_WITH % ""})
+    calls = []
+    monkeypatch.setitem(registry._LOOKUPS, "npm", lambda n, v: calls.append(n) or "MIT")
+    assert scan_codebase(tmp_path).packages[0].license_id == "MIT"
+    assert scan_codebase(tmp_path).packages[0].license_id == "MIT"
+    assert calls == ["express"]
+
+
+def test_failed_lookup_is_reported_and_not_cached(tmp_path, monkeypatch):
+    # 0.5.1 cached a rate-limited crates.io reply as "has no licence", so
+    # `anyhow` stayed unknown on that machine for good.
+    write(tmp_path, **{"package-lock.json": LOCK_WITH % ""})
+
+    def down(*args):
+        raise registry.LookupFailed("503")
+
+    monkeypatch.setitem(registry._LOOKUPS, "npm", down)
+    monkeypatch.setattr(registry, "_deps_dev_license", down)
+    sbom = scan_codebase(tmp_path)
+    assert sbom.packages[0].license_id == "UNRECOGNIZED-LICENSE"
+    assert any("Could not reach a registry" in w for w in sbom.warnings)
+
+    monkeypatch.setitem(registry._LOOKUPS, "npm", lambda n, v: "MIT")
+    assert scan_codebase(tmp_path).packages[0].license_id == "MIT"
+
+
+def test_private_packages_are_never_looked_up(tmp_path):
+    write(
+        tmp_path,
+        **{
+            "package-lock.json": {
+                "lockfileVersion": 3,
+                "packages": {
+                    "node_modules/@acme/billing": {
+                        "version": "1.0.0",
+                        "resolved": "https://npm.acme.test/@acme/billing-1.0.0.tgz",
+                    },
+                    "packages/web": {"name": "@acme/web", "version": "1.0.0"},
+                },
             }
         },
     )
-    assert lockfiles._pypi_license("x", "1.0") == "MIT License"
+    sbom = scan_codebase(tmp_path)  # the no_network fixture fails on any request
+    assert [p.name for p in sbom.packages] == ["@acme/billing"]
+    assert any("private registry" in w for w in sbom.warnings)
 
 
-def test_registry_failure_leaves_license_unresolved(monkeypatch, tmp_path):
-    monkeypatch.setattr(lockfiles, "_fetch_json", lambda url: None)
-    monkeypatch.setattr(lockfiles, "_CACHE_PATH", tmp_path / "cache.json")
-    packages, unresolved = lockfiles._resolve_licenses(
-        "npm", [LockedPackage("ghost-pkg", "0.0.1")], online=True
+def test_non_ascii_lockfile_is_read_as_utf8(tmp_path):
+    # Crashed on Windows, where read_text() defaults to cp1252.
+    write(tmp_path, **{"package-lock.json": LOCK_WITH % ', "license": "MIT", "x": "\u0141ukasz \u201d"'})
+    assert len(scan_codebase(tmp_path, online=False).packages) == 1
+
+
+def test_malformed_lockfile_degrades_to_a_warning(tmp_path):
+    write(tmp_path, **{"package-lock.json": "{not json"})
+    sbom = scan_codebase(tmp_path, online=False)
+    assert sbom.packages == []
+    assert any("Could not parse" in w for w in sbom.warnings)
+
+
+def test_manifest_without_lockfile_is_reported_once_per_ecosystem(tmp_path):
+    for name in ("a", "b", "c"):
+        write(tmp_path / name, **{"package.json": {"name": name, "dependencies": {"left-pad": "1"}}})
+    write(tmp_path / "no-deps", **{"package.json": {"name": "d"}})
+    warnings = scan_codebase(tmp_path, online=False).warnings
+    assert len(warnings) == 1 and "3 manifest(s)" in warnings[0]
+
+
+def test_workspace_member_covered_by_root_lockfile_is_not_reported(tmp_path):
+    write(
+        tmp_path,
+        **{
+            "package.json": {"name": "root", "workspaces": ["pkgs/*"]},
+            "package-lock.json": LOCK_WITH % ', "license": "MIT"',
+            "pkgs/a/package.json": {"name": "a", "dependencies": {"express": "^4", "b": "workspace:*"}},
+        },
     )
-    assert unresolved == 1
-    assert packages[0].raw_license is None
+    assert scan_codebase(tmp_path, online=False).warnings == []
+
+
+def test_directory_without_any_manifest_says_so(tmp_path):
+    assert "No dependency manifest" in scan_codebase(tmp_path, online=False).warnings[0]
+
+
+def test_exclude_leaves_directories_out(tmp_path):
+    write(tmp_path, **{"package-lock.json": LOCK_WITH % ', "license": "MIT"'})
+    write(tmp_path / "test" / "fixtures", **{"yarn.lock": 'evil@^1:\n  version "1.0.0"\n'})
+    names = {p.name for p in scan_codebase(tmp_path, online=False, exclude=["test/fix*"]).packages}
+    assert names == {"express"}
+
+
+def test_gemfile_and_setup_py_are_never_executed(tmp_path):
+    marker = tmp_path / "pwned"
+    write(
+        tmp_path,
+        **{
+            "Gemfile": f'File.write("{marker.as_posix()}", "x")\n',
+            "setup.py": f'open(r"{marker}", "w")\n',
+        },
+    )
+    scan_codebase(tmp_path, online=False)
+    assert not marker.exists()
+
+
+def test_yarn_berry(tmp_path):
+    write(
+        tmp_path,
+        **{
+            "yarn.lock": (
+                "__metadata:\n  version: 8\n\n"
+                '"app@workspace:.":\n  version: 0.0.0-use.local\n  resolution: "app@workspace:."\n\n'
+                '"lodash@npm:^4.17.21, lodash@npm:^4.0.0":\n'
+                '  version: 4.17.21\n  resolution: "lodash@npm:4.17.21"\n\n'
+                '"fsevents@patch:fsevents@npm%3A^2.3.2#~builtin<compat/fsevents>":\n'
+                '  version: 2.3.3\n  resolution: "fsevents@patch:fsevents@npm%3A2.3.3#~builtin<compat/fsevents>"\n'
+            )
+        },
+    )
+    packages = _parse_yarn_lock(tmp_path / "yarn.lock")
+    assert {p.name: p.version for p in packages} == {"lodash": "4.17.21", "fsevents": "2.3.3"}
+
+
+def test_yarn_classic_alias_uses_the_real_name(tmp_path):
+    write(tmp_path, **{"yarn.lock": '"react-old@npm:react@16":\n  version "16.14.0"\n'})
+    assert [p.name for p in _parse_yarn_lock(tmp_path / "yarn.lock")] == ["react"]
+
+
+def test_pnpm_v9_multi_document_and_dev_only(tmp_path):
+    # pnpm 10 writes its own config packages as a first YAML document, which
+    # yaml.safe_load() rejects outright (vuejs/core).
+    write(
+        tmp_path,
+        **{
+            "pnpm-lock.yaml": (
+                "---\nlockfileVersion: '9.0'\npackages:\n  pnpm@10.0.0:\n    resolution: {integrity: x}\n"
+                "---\nlockfileVersion: '9.0'\n"
+                "importers:\n  .:\n"
+                "    dependencies:\n      a:\n        specifier: ^1\n        version: 1.0.0(peer@2.0.0)\n"
+                "    devDependencies:\n      jest:\n        specifier: ^29\n        version: 29.0.0\n"
+                "packages:\n  a@1.0.0:\n    resolution: {integrity: x}\n"
+                "  '@s/b@2.0.0':\n    resolution: {integrity: x}\n"
+                "  jest@29.0.0:\n    resolution: {integrity: x}\n"
+                "snapshots:\n  a@1.0.0(peer@2.0.0):\n    dependencies:\n      '@s/b': 2.0.0\n"
+                "  '@s/b@2.0.0': {}\n  jest@29.0.0: {}\n"
+            )
+        },
+    )
+    packages = by_name(_parse_pnpm_lock(tmp_path / "pnpm-lock.yaml"))
+    assert {n: p.dev for n, p in packages.items()} == {
+        "a": False, "@s/b": False, "jest": True, "pnpm": True,
+    }  # fmt: skip
+
+
+def test_uv_lock_separates_dev_groups_and_skips_the_project(tmp_path):
+    write(
+        tmp_path,
+        **{
+            "uv.lock": (
+                'version = 1\n[[package]]\nname = "app"\nversion = "0.1"\nsource = { editable = "." }\n'
+                'dependencies = [{ name = "flask" }]\n'
+                '[package.dev-dependencies]\ndev = [{ name = "pytest" }]\n'
+                '[[package]]\nname = "flask"\nversion = "3.0.0"\nsource = { registry = "https://pypi.org/simple" }\n'
+                '[[package]]\nname = "pytest"\nversion = "8.0.0"\nsource = { registry = "https://pypi.org/simple" }\n'
+            )
+        },
+    )
+    packages = by_name(_parse_uv_lock(tmp_path / "uv.lock"))
+    assert {n: p.dev for n, p in packages.items()} == {"flask": False, "pytest": True}
+
+
+def test_cargo_lock_skips_workspace_members(tmp_path):
+    index = "registry+https://github.com/rust-lang/crates.io-index"
+    write(
+        tmp_path,
+        **{
+            "Cargo.lock": (
+                '[[package]]\nname = "mine"\nversion = "0.1.0"\n'
+                f'[[package]]\nname = "serde"\nversion = "1.0.200"\nsource = "{index}"\n'
+                '[[package]]\nname = "fork"\nversion = "1.0.0"\nsource = "git+https://github.com/x/y#abc"\n'
+            )
+        },
+    )
+    packages = by_name(_parse_cargo_lock(tmp_path / "Cargo.lock"))
+    assert {n: p.public for n, p in packages.items()} == {"serde": True, "fork": False}
+
+
+def test_go_mod_replace_and_indirect(tmp_path):
+    write(
+        tmp_path,
+        **{
+            "go.mod": (
+                "module example.test/app\n\ngo 1.22\n\nrequire github.com/a/b v1.0.0\n\nrequire (\n"
+                "\tgithub.com/c/d v1.2.3 // indirect\n\tgithub.com/local/x v0.0.0\n)\n\n"
+                "replace github.com/c/d => github.com/fork/d v1.2.4\n\n"
+                "replace (\n\tgithub.com/local/x => ./x\n)\n"
+            )
+        },
+    )
+    packages = _parse_go_mod(tmp_path / "go.mod")
+    assert {p.name: p.version for p in packages} == {
+        "github.com/a/b": "v1.0.0",
+        "github.com/fork/d": "v1.2.4",
+    }
+
+
+def test_gradle_lockfile_marks_test_only(tmp_path):
+    write(
+        tmp_path,
+        **{
+            "gradle.lockfile": (
+                "# This is a Gradle generated file\n"
+                "com.google.guava:guava:33.0.0-jre=compileClasspath,testRuntimeClasspath\n"
+                "junit:junit:4.13.2=testCompileClasspath,testRuntimeClasspath\nempty=annotationProcessor\n"
+            )
+        },
+    )
+    packages = by_name(_parse_gradle_lockfile(tmp_path / "gradle.lockfile"))
+    assert {n: p.dev for n, p in packages.items()} == {
+        "com.google.guava:guava": False,
+        "junit:junit": True,
+    }
+
+
+def test_csproj_with_central_versions_and_restored_graph(tmp_path):
+    write(
+        tmp_path,
+        **{
+            "Directory.Packages.props": (
+                '<Project><ItemGroup><PackageVersion Include="Serilog" Version="4.0.0"/></ItemGroup></Project>'
+            ),
+            "src/App.csproj": (
+                '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><PackageReference Include="serilog"/>'
+                '<PackageReference Include="StyleCop" Version="1.1.118" PrivateAssets="all"/></ItemGroup></Project>'
+            ),
+        },
+    )
+    direct = by_name(_parse_csproj(tmp_path / "src" / "App.csproj"))
+    assert direct["serilog"].version == "4.0.0" and direct["StyleCop"].dev
+    write(
+        tmp_path / "src",
+        **{
+            "obj/project.assets.json": {
+                "libraries": {
+                    "Serilog/4.0.0": {"type": "package"},
+                    "Transitive/1.0.0": {"type": "package"},
+                    "OtherProject/1.0.0": {"type": "project"},
+                }
+            }
+        },
+    )
+    assert {p.name for p in read_nuget_assets(tmp_path / "src")} == {"Serilog", "Transitive"}
+    assert "Transitive" in {p.name for p in scan_codebase(tmp_path, online=False).packages}
+
+
+def test_csproj_with_a_dtd_is_refused(tmp_path):
+    bomb = '<!DOCTYPE p [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;">]><Project>&b;</Project>'
+    write(tmp_path, **{"App.csproj": bomb})
+    assert any("Could not parse" in w for w in scan_codebase(tmp_path, online=False).warnings)
+
+
+def test_installed_node_modules_and_venv_are_read_without_running_anything(tmp_path):
+    write(
+        tmp_path,
+        **{
+            "package.json": {"name": "app"},
+            "node_modules/@org/scoped/package.json": {"name": "@org/scoped", "version": "2.0.0", "license": "MIT"},
+            "node_modules/old/package.json": {
+                "name": "old", "version": "1.0.0", "licenses": [{"type": "MIT"}, {"type": "Apache-2.0"}],
+            },
+            "node_modules/old/node_modules/nested/package.json": {"name": "nested", "version": "3.0.0"},
+            ".venv/lib/python3.12/site-packages/flask-3.0.0.dist-info/METADATA": (
+                "Metadata-Version: 2.4\nName: flask\nVersion: 3.0.0\nLicense-Expression: BSD-3-Clause\n"
+            ),
+        },
+    )  # fmt: skip
+    packages = by_name(read_node_modules(tmp_path))
+    assert {n: p.version for n, p in packages.items()} == {
+        "@org/scoped": "2.0.0", "old": "1.0.0", "nested": "3.0.0",
+    }  # fmt: skip
+    write(tmp_path, **{"requirements.txt": "flask\n"})
+    installed = by_name(scan_codebase(tmp_path, online=False).packages)
+    assert installed["old"].license_id == "MIT OR Apache-2.0"
+    assert installed["flask"].license_id == "BSD-3-Clause"
+    assert read_venv(tmp_path)[0].version == "3.0.0"
+
+
+def test_python_license_precedence():
+    # PEP 639: the expression is authoritative and forbids licence classifiers.
+    assert registry.python_license({"license_expression": "MIT", "license": None}) == "MIT"
+    info = {
+        "license": "long license text " * 20,
+        "classifiers": ["License :: OSI Approved :: MIT License", "Programming Language :: Python :: 3"],
+    }
+    assert registry.python_license(info) == "MIT License"

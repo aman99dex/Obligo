@@ -1,27 +1,25 @@
 """
-Static lockfile scanning: the fallback that makes a freshly cloned,
-never-installed repository scannable. The primary scanners in manifests.py
-all inspect an INSTALLED environment (node_modules, a venv, a built Go
-module) — on a bare checkout they return nothing and the scan used to look
-clean. Lockfiles pin the full transitive dependency graph on disk, so names
-and versions come from the lockfile; licenses come from composer.lock
-directly (the only lockfile that records them) or from the public registry
-APIs (npm/PyPI/crates.io/RubyGems) when network access is allowed.
+Static dependency readers: which packages, at which versions, from files that
+are already on disk. Nothing here runs a package manager, touches the network
+or executes anything from the scanned project.
 
-Everything here degrades loudly, never silently: unresolvable licenses
-become UNRECOGNIZED-LICENSE (an "unknown"-severity finding, not a clean
-pass), and every fallback emits a warning that lands in SBOM.warnings.
+Each parser returns `LockedPackage`s. Two flags matter downstream:
+
+- `dev`: only needed to build or test, so never shipped to anyone. The
+  evaluator judges these as internal use.
+- `public`: came from the ecosystem's public registry. Private-registry, git
+  and path dependencies are NOT looked up by name: a public package that
+  happens to share the name would give a wrong licence, and the query would
+  leak an internal package name.
+
+The project's own packages (workspace members) are left out entirely.
 """
 
 import json
-import logging
-import os
 import re
-import urllib.error
-import urllib.parse
-import urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from importlib import metadata
 from pathlib import Path
 
 try:
@@ -31,145 +29,382 @@ except ModuleNotFoundError:  # Python 3.10
 
 import yaml
 
-from obligo import __version__
-from obligo.core.license_normalize import UNRECOGNIZED_LICENSE, normalize
-from obligo.core.sbom import Package
+from obligo.scanner.registry import npm_license_field, parse_xml, python_license
 
-logger = logging.getLogger(__name__)
-
-_REGISTRY_TIMEOUT = int(os.environ.get("OBLIGO_REGISTRY_TIMEOUT", "10"))
-_REGISTRY_WORKERS = 12
-# name@version -> raw license string, persisted across runs so repeated CI
-# scans don't re-query the registry for an unchanged lockfile.
-_CACHE_PATH = Path.home() / ".obligo" / "registry-cache.json"
-
-# Lockfiles per ecosystem, in preference order (first existing wins).
-LOCKFILE_NAMES = {
-    "npm": ("package-lock.json", "yarn.lock", "pnpm-lock.yaml"),
-    "pip": ("poetry.lock", "uv.lock", "requirements.txt"),
-    "cargo": ("Cargo.lock",),
-    "bundler": ("Gemfile.lock",),
-    "composer": ("composer.lock",),
-}
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
 @dataclass
 class LockedPackage:
     name: str
     version: str | None
-    raw_license: str | None = None  # only composer.lock carries licenses
+    raw_license: str | None = None
+    dev: bool = False
+    public: bool = True
 
 
-# ---------------------------------------------------------------------------
-# Parsers — each returns a deduplicated list of LockedPackage.
-# ---------------------------------------------------------------------------
+def _dedupe(packages: Iterable[LockedPackage]) -> list[LockedPackage]:
+    """One entry per name and version. Shipped anywhere means shipped."""
+    seen: dict[tuple[str, str | None], LockedPackage] = {}
+    for package in packages:
+        first = seen.setdefault((package.name, package.version), package)
+        first.dev = first.dev and package.dev
+        first.raw_license = first.raw_license or package.raw_license
+    return list(seen.values())
+
+
+def _reachable(roots: Iterable[str], edges: dict[str, list[str]]) -> set[str]:
+    seen: set[str] = set()
+    stack = list(roots)
+    while stack:
+        node = stack.pop()
+        if node not in seen:
+            seen.add(node)
+            stack.extend(edges.get(node, ()))
+    return seen
+
+
+# --- npm -------------------------------------------------------------------
+
+_NPM_HOSTS = ("https://registry.npmjs.org/", "https://registry.yarnpkg.com/")
+
+
+def _is_public_npm(resolved: object) -> bool:
+    return not isinstance(resolved, str) or resolved.startswith(_NPM_HOSTS)
 
 
 def _parse_package_lock(path: Path) -> list[LockedPackage]:
     data = json.loads(path.read_text(encoding="utf-8"))
-    seen: dict[tuple[str, str | None], LockedPackage] = {}
-    packages = data.get("packages")
-    if isinstance(packages, dict):  # lockfileVersion 2/3
-        for entry_path, info in packages.items():
-            if not entry_path or not isinstance(info, dict) or info.get("link"):
-                continue  # "" is the project itself; links point elsewhere
-            name = info.get("name") or entry_path.rsplit("node_modules/", 1)[-1]
-            seen.setdefault((name, info.get("version")), LockedPackage(name, info.get("version")))
+    packages = []
+    if isinstance(data.get("packages"), dict):  # lockfileVersion 2/3
+        for entry_path, info in data["packages"].items():
+            # "" is the project, "packages/foo" a workspace member, and a
+            # link points at one of those.
+            if "node_modules/" not in entry_path or not isinstance(info, dict) or info.get("link"):
+                continue
+            packages.append(
+                LockedPackage(
+                    info.get("name") or entry_path.rsplit("node_modules/", 1)[-1],
+                    info.get("version"),
+                    npm_license_field(info),  # npm copies it from the manifest
+                    dev=bool(info.get("dev") or info.get("devOptional")),
+                    public=_is_public_npm(info.get("resolved")),
+                )
+            )
     else:  # lockfileVersion 1: nested "dependencies" tree
-        def walk(deps: dict) -> None:
-            for name, info in deps.items():
+        stack = [data.get("dependencies") or {}]
+        while stack:
+            for name, info in stack.pop().items():
                 if not isinstance(info, dict):
                     continue
-                seen.setdefault((name, info.get("version")), LockedPackage(name, info.get("version")))
-                walk(info.get("dependencies") or {})
+                version = str(info.get("version") or "")
+                if version.startswith("npm:"):  # alias: npm:real-name@1.2.3
+                    name, _, version = version[4:].rpartition("@")
+                packages.append(
+                    LockedPackage(
+                        name,
+                        version or None,
+                        dev=bool(info.get("dev")),
+                        public=_is_public_npm(info.get("resolved")) and ":" not in version,
+                    )
+                )
+                stack.append(info.get("dependencies") or {})
+    return _dedupe(packages)
 
-        walk(data.get("dependencies") or {})
-    return list(seen.values())
+
+def _split_npm_spec(spec: str) -> tuple[str, str]:
+    """"@scope/pkg@npm:^1.0" -> ("@scope/pkg", "npm:^1.0")."""
+    at = spec.find("@", 1)
+    return (spec[:at], spec[at + 1 :]) if at > 0 else (spec, "")
 
 
-_YARN_VERSION_RE = re.compile(r'^\s{2}version:?\s+"?([^"\s]+)"?\s*$')
-
-
-def _yarn_spec_name(spec: str) -> str:
-    # "@scope/pkg@^1.0.0" / "pkg@npm:^1.0.0" (berry) — the name is
-    # everything before the last "@" that isn't the scope marker.
-    spec = spec.strip().strip('"')
-    at = spec.rfind("@")
-    return spec[:at] if at > 0 else spec
+_YARN_FIELD_RE = re.compile(r'^  (version|resolved|resolution):? "?([^"\s]+)"?\s*$')
 
 
 def _parse_yarn_lock(path: Path) -> list[LockedPackage]:
-    seen: dict[tuple[str, str | None], LockedPackage] = {}
-    current_names: list[str] = []
+    """Classic (v1) and Berry (v2+). yarn.lock records neither licences nor
+    which packages are dev-only."""
+    packages = []
+    spec, fields = "", {}
+
+    def flush() -> None:
+        if "version" not in fields or spec == "__metadata":
+            return
+        version = fields["version"]
+        name, source = _split_npm_spec(fields.get("resolution") or spec)
+        if source.startswith(("workspace:", "link:", "portal:")):
+            return
+        if source.startswith("patch:"):  # patch:real-name@npm%3A1.2.3#...
+            name, source = _split_npm_spec(source[len("patch:") :])
+            source = source.replace("%3A", ":")
+        elif "resolution" not in fields and source.startswith("npm:") and "@" in source[4:]:
+            name = _split_npm_spec(source[4:])[0]  # classic alias
+        public = _is_public_npm(fields.get("resolved")) and (
+            "resolution" not in fields or source.startswith("npm:")
+        )
+        packages.append(LockedPackage(name, version, public=public))
+
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        if line and not line.startswith((" ", "#")) and line.rstrip().endswith(":"):
-            current_names = [_yarn_spec_name(s) for s in line.rstrip(":").split(", ")]
-            continue
-        match = _YARN_VERSION_RE.match(line)
-        if match and current_names:
-            for name in current_names:
-                seen.setdefault((name, match.group(1)), LockedPackage(name, match.group(1)))
-            current_names = []
-    return list(seen.values())
+        if line and line[0] not in " #" and line.rstrip().endswith(":"):
+            flush()
+            spec = line.rstrip()[:-1].split(",")[0].strip().strip('"')
+            fields = {}
+        elif match := _YARN_FIELD_RE.match(line):
+            fields[match.group(1)] = match.group(2)
+    flush()
+    return _dedupe(packages)
 
 
 def _parse_pnpm_lock(path: Path) -> list[LockedPackage]:
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    seen: dict[tuple[str, str | None], LockedPackage] = {}
-    for key in (data.get("packages") or {}):
-        # v6: "/@scope/pkg@1.2.3(peer@x)" — v9: "@scope/pkg@1.2.3"
+    data: dict = {}
+    with path.open(encoding="utf-8") as handle:
+        # pnpm 10+ writes a second YAML document for its own config packages.
+        for document in yaml.load_all(handle, Loader=_YAML_LOADER):
+            for key, value in (document or {}).items():
+                if isinstance(value, dict) and isinstance(data.get(key), dict):
+                    data[key] = {**data[key], **value}
+                else:
+                    data[key] = value
+    entries = data.get("packages") or {}
+    snapshots = data.get("snapshots") or entries  # v9 split the graph out
+
+    def node(name: str, ref: object) -> str:
+        ref = ref.get("version", "") if isinstance(ref, dict) else str(ref)
+        for candidate in (f"{name}@{ref}", f"/{name}@{ref}", ref):
+            if candidate in snapshots:
+                return candidate
+        return ""
+
+    def targets(owner: dict, *sections: str) -> list[str]:
+        return [node(n, r) for s in sections for n, r in (owner.get(s) or {}).items()]
+
+    edges = {
+        key: targets(info or {}, "dependencies", "optionalDependencies")
+        for key, info in snapshots.items()
+    }
+    importers = data.get("importers") or {".": data}
+    shipped = _reachable(
+        (t for i in importers.values() for t in targets(i, "dependencies", "optionalDependencies")),
+        edges,
+    )
+    shipped_ids = {key.lstrip("/").split("(", 1)[0] for key in shipped}
+
+    packages = []
+    for key, info in entries.items():
+        # v5 "/@scope/pkg/1.2.3", v6 "/@scope/pkg@1.2.3(peer@x)", v9 without "/"
         entry = key.lstrip("/").split("(", 1)[0]
-        at = entry.rfind("@")
-        if at <= 0:
+        name, version = _split_npm_spec(entry)
+        if not version:
+            name, _, version = entry.partition("_")[0].rpartition("/")
+        if not name or not version or version.startswith(("file:", "link:")):
             continue
-        name, version = entry[:at], entry[at + 1 :]
-        seen.setdefault((name, version), LockedPackage(name, version))
-    return list(seen.values())
+        resolution = (info or {}).get("resolution") or {}
+        packages.append(
+            LockedPackage(
+                name,
+                version,
+                dev=bool(shipped_ids) and entry not in shipped_ids,
+                public=_is_public_npm(resolution.get("tarball")) and "//" not in version,
+            )
+        )
+    return _dedupe(packages)
 
 
-def _parse_toml_package_array(path: Path) -> list[LockedPackage]:
-    """poetry.lock, uv.lock, and Cargo.lock all share the [[package]]
-    name/version array shape."""
-    data = tomllib.loads(path.read_text(encoding="utf-8"))
-    seen: dict[tuple[str, str | None], LockedPackage] = {}
-    for entry in data.get("package") or []:
-        name = entry.get("name")
-        if name:
-            seen.setdefault((name, entry.get("version")), LockedPackage(name, entry.get("version")))
-    return list(seen.values())
+def read_node_modules(project: Path) -> list[LockedPackage]:
+    """Installed packages, from each package.json under node_modules. Symlinks
+    are skipped: pnpm's lead to a real copy under .pnpm, npm's to workspace
+    members."""
+    packages = []
+    stack = [project / "node_modules"]
+    while stack:
+        try:
+            children = [c for c in stack.pop().iterdir() if c.is_dir() and not c.is_symlink()]
+        except OSError:
+            continue
+        for child in children:
+            if child.name == ".pnpm":
+                stack.extend(c / "node_modules" for c in child.iterdir())
+            elif child.name.startswith("@"):
+                stack.append(child)
+            elif not child.name.startswith("."):
+                stack.append(child / "node_modules")
+                try:
+                    manifest = json.loads((child / "package.json").read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if isinstance(manifest, dict) and manifest.get("name") and manifest.get("version"):
+                    packages.append(
+                        LockedPackage(
+                            manifest["name"], str(manifest["version"]), npm_license_field(manifest)
+                        )
+                    )
+    return _dedupe(packages)
 
 
-_REQUIREMENT_PIN_RE = re.compile(r"^\s*([A-Za-z0-9._-]+)(?:\[[^\]]*\])?\s*==\s*([^\s;#]+)")
+# --- Python ----------------------------------------------------------------
+
+
+def _parse_poetry_lock(path: Path) -> list[LockedPackage]:
+    """poetry.lock and pdm.lock."""
+    packages = []
+    for entry in tomllib.loads(path.read_text(encoding="utf-8")).get("package") or []:
+        if not entry.get("name"):
+            continue
+        source = entry.get("source") or {}
+        if source.get("type") == "directory":
+            continue
+        groups = set(entry.get("groups") or ())
+        packages.append(
+            LockedPackage(
+                entry["name"],
+                entry.get("version"),
+                dev=entry.get("category") == "dev" or bool(groups) and not groups & {"main", "default"},
+                public=not source or source.get("type") == "pypi",
+            )
+        )
+    return _dedupe(packages)
+
+
+def _parse_uv_lock(path: Path) -> list[LockedPackage]:
+    entries = tomllib.loads(path.read_text(encoding="utf-8")).get("package") or []
+    local_kinds = ("editable", "virtual", "directory", "path")
+
+    def is_local(entry: dict) -> bool:
+        return any(kind in (entry.get("source") or {}) for kind in local_kinds)
+
+    edges: dict[str, list[str]] = {}
+    for entry in entries:
+        extras = (entry.get("optional-dependencies") or {}).values()
+        wanted = (entry.get("dependencies") or []) + [dep for extra in extras for dep in extra]
+        edges.setdefault(entry["name"], []).extend(dep["name"] for dep in wanted)
+    shipped = _reachable((e["name"] for e in entries if is_local(e)), edges)
+    return _dedupe(
+        LockedPackage(
+            entry["name"],
+            entry.get("version"),
+            dev=entry["name"] not in shipped,
+            public="pypi.org" in (entry.get("source") or {}).get("registry", "pypi.org"),
+        )
+        for entry in entries
+        if not is_local(entry)
+    )
+
+
+def _parse_pipfile_lock(path: Path) -> list[LockedPackage]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return _dedupe(
+        LockedPackage(name, info["version"].lstrip("="), dev=section == "develop")
+        for section in ("default", "develop")
+        for name, info in (data.get(section) or {}).items()
+        if isinstance(info.get("version"), str)
+    )
+
+
+_REQUIREMENT_RE = re.compile(r"^\s*([A-Za-z0-9][\w.-]*)\s*(?:\[[^\]]*\])?\s*(?:===?\s*([^\s;#,*]+)\s*(?:$|[;#\\]|--|\s))?")
+_DEV_FILE_RE = re.compile(r"dev|test|lint|doc|build|ci|typing", re.I)
 
 
 def _parse_requirements_txt(path: Path) -> list[LockedPackage]:
-    """Only exact `==` pins are trustworthy without a resolver; ranges are
-    skipped (and counted by the caller's warning)."""
+    """Exact pins keep their version. Anything looser is reported without one
+    (so it surfaces as unknown) rather than silently dropped."""
     packages = []
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        match = _REQUIREMENT_PIN_RE.match(line)
-        if match:
-            packages.append(LockedPackage(match.group(1), match.group(2)))
-    return packages
+    for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+        if line.lstrip().startswith(("#", "-", "--")) or "://" in line.split("#", 1)[0]:
+            continue
+        if match := _REQUIREMENT_RE.match(line):
+            packages.append(
+                LockedPackage(match.group(1), match.group(2), dev=bool(_DEV_FILE_RE.search(path.stem)))
+            )
+    return _dedupe(packages)
 
 
-_GEMFILE_SPEC_RE = re.compile(r"^ {4}([^\s(]+) \(([^)]+)\)$")
+def read_venv(project: Path) -> list[LockedPackage]:
+    """Installed distributions, from *.dist-info metadata in .venv/ or venv/.
+    Reads files only; the environment's interpreter is never started."""
+    packages = []
+    for name in (".venv", "venv"):
+        for site in (
+            *(project / name).glob("lib/python*/site-packages"),
+            *(project / name).glob("Lib/site-packages"),
+        ):
+            for dist in metadata.distributions(path=[str(site)]):
+                meta = dist.metadata
+                if not meta or not meta.get("Name"):
+                    continue
+                raw = python_license(
+                    {
+                        "license_expression": meta.get("License-Expression"),
+                        "classifiers": meta.get_all("Classifier") or [],
+                        "license": meta.get("License"),
+                    }
+                )
+                packages.append(LockedPackage(meta["Name"], meta.get("Version"), raw))
+        if packages:
+            break
+    return _dedupe(packages)
+
+
+# --- Go, Rust, Ruby, PHP, .NET, Gradle --------------------------------------
+
+_GO_REQUIRE_RE = re.compile(r"^\s*(?:require\s+)?([^\s()]+)\s+(v\d\S*)")
+_GO_REPLACE_RE = re.compile(r"^\s*(?:replace\s+)?(\S+)(?:\s+(v\S+))?\s+=>\s+(\S+)(?:\s+(v\S+))?")
+
+
+def _parse_go_mod(path: Path) -> list[LockedPackage]:
+    """go.mod lists the full pruned module graph since Go 1.17."""
+    required: list[tuple[str, str]] = []
+    replaced: dict[tuple[str, str | None], tuple[str, str | None]] = {}
+    block = ""
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.split("//", 1)[0].rstrip()
+        if opening := re.match(r"^(\w+)\s*\($", line):
+            block = opening.group(1)
+        elif line.strip() == ")":
+            block = ""
+        elif "=>" in line and (block == "replace" or line.startswith("replace ")):
+            if m := _GO_REPLACE_RE.match(line):
+                replaced[m.group(1), m.group(2)] = (m.group(3), m.group(4))
+        elif block == "require" or line.startswith("require "):
+            if m := _GO_REQUIRE_RE.match(line):
+                required.append((m.group(1), m.group(2)))
+    packages = []
+    for name, version in required:
+        target = replaced.get((name, version)) or replaced.get((name, None))
+        if target is None:
+            packages.append(LockedPackage(name, version))
+        elif target[1]:  # "=> ./local/dir" has no version and is project code
+            packages.append(LockedPackage(*target))
+    return _dedupe(packages)
+
+
+def _parse_cargo_lock(path: Path) -> list[LockedPackage]:
+    """Cargo.lock does not say which crates are dev-only."""
+    return _dedupe(
+        LockedPackage(
+            entry["name"],
+            entry.get("version"),
+            public="crates.io-index" in entry["source"] or "index.crates.io" in entry["source"],
+        )
+        for entry in tomllib.loads(path.read_text(encoding="utf-8")).get("package") or []
+        if entry.get("name") and entry.get("source")  # no source: workspace member
+    )
+
+
+_GEM_RE = re.compile(r"^ {4}([^\s(]+) \(([^)-]+)(?:-[^)]+)?\)$")  # "1.16.0-x86_64-linux"
 
 
 def _parse_gemfile_lock(path: Path) -> list[LockedPackage]:
     packages = []
-    in_specs = False
+    section, remote = "", ""
     for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        if line.strip() == "specs:":
-            in_specs = True
-            continue
-        if in_specs and not line.startswith(" "):
-            in_specs = False
-        if in_specs:
-            match = _GEMFILE_SPEC_RE.match(line)
-            if match:
-                packages.append(LockedPackage(match.group(1), match.group(2)))
-    return packages
+        if line and not line.startswith(" "):
+            section, remote = line.strip(), ""
+        elif line.startswith("  remote:"):
+            remote = line.split(":", 1)[1].strip()
+        elif section in ("GEM", "GIT") and (match := _GEM_RE.match(line)):
+            public = section == "GEM" and (not remote or "rubygems.org" in remote)
+            packages.append(LockedPackage(match.group(1), match.group(2), public=public))
+    return _dedupe(packages)
 
 
 def _parse_composer_lock(path: Path) -> list[LockedPackage]:
@@ -182,223 +417,119 @@ def _parse_composer_lock(path: Path) -> list[LockedPackage]:
                 licenses = [licenses]
             packages.append(
                 LockedPackage(
-                    name=entry.get("name", "unknown"),
-                    version=entry.get("version"),
-                    raw_license=" OR ".join(licenses) if licenses else None,
+                    entry.get("name", "unknown"),
+                    entry.get("version"),
+                    # Composer documents several entries as "or".
+                    " OR ".join(licenses) or None,
+                    dev=section == "packages-dev",
                 )
             )
-    return packages
+    return _dedupe(packages)
 
 
-_PARSERS = {
-    "package-lock.json": _parse_package_lock,
-    "yarn.lock": _parse_yarn_lock,
-    "pnpm-lock.yaml": _parse_pnpm_lock,
-    "poetry.lock": _parse_toml_package_array,
-    "uv.lock": _parse_toml_package_array,
-    "requirements.txt": _parse_requirements_txt,
-    "Cargo.lock": _parse_toml_package_array,
-    "Gemfile.lock": _parse_gemfile_lock,
-    "composer.lock": _parse_composer_lock,
-}
-
-
-# ---------------------------------------------------------------------------
-# Registry license lookup
-# ---------------------------------------------------------------------------
-
-
-def _fetch_json(url: str) -> dict | None:
-    request = urllib.request.Request(url, headers={"User-Agent": f"obligo/{__version__}"})
-    try:
-        with urllib.request.urlopen(request, timeout=_REGISTRY_TIMEOUT) as response:
-            return json.loads(response.read().decode("utf-8", errors="replace"))
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError):
-        return None
-
-
-def _npm_license(name: str, version: str) -> str | None:
-    quoted = urllib.parse.quote(name, safe="@")
-    data = _fetch_json(f"https://registry.npmjs.org/{quoted}/{urllib.parse.quote(version)}")
-    if not data:
-        return None
-    license_field = data.get("license")
-    if isinstance(license_field, dict):
-        return license_field.get("type")
-    if isinstance(license_field, str):
-        return license_field
-    licenses = data.get("licenses")
-    if isinstance(licenses, list):
-        return " OR ".join(
-            entry.get("type", "") for entry in licenses if isinstance(entry, dict)
-        ) or None
-    return None
-
-
-def _pypi_license(name: str, version: str) -> str | None:
-    data = _fetch_json(
-        f"https://pypi.org/pypi/{urllib.parse.quote(name)}/{urllib.parse.quote(version)}/json"
+def _parse_nuget_lock(path: Path) -> list[LockedPackage]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return _dedupe(
+        LockedPackage(name, info.get("resolved"))
+        for framework in (data.get("dependencies") or {}).values()
+        for name, info in framework.items()
+        if info.get("type") != "Project"
     )
-    if not data:
-        return None
-    info = data.get("info") or {}
-    # Trove classifiers are more reliably normalized than the free-text
-    # license field (which is often the entire license text).
-    classifiers = [
-        c.rsplit("::", 1)[-1].strip()
-        for c in info.get("classifiers") or []
-        if c.startswith("License ::")
-    ]
-    if classifiers:
-        return "; ".join(classifiers)
-    license_field = (info.get("license") or "").strip()
-    # A license field longer than a line is license TEXT, not a name.
-    if license_field and len(license_field) < 120:
-        return license_field
-    return None
 
 
-def _crates_license(name: str, version: str) -> str | None:
-    data = _fetch_json(
-        f"https://crates.io/api/v1/crates/{urllib.parse.quote(name)}/{urllib.parse.quote(version)}"
-    )
-    if not data:
-        return None
-    return (data.get("version") or {}).get("license")
-
-
-def _rubygems_license(name: str, version: str) -> str | None:
-    data = _fetch_json(
-        f"https://rubygems.org/api/v2/rubygems/{urllib.parse.quote(name)}/versions/"
-        f"{urllib.parse.quote(version)}.json"
-    )
-    if not data:
-        return None
-    licenses = data.get("licenses")
-    if isinstance(licenses, list) and licenses:
-        return " OR ".join(licenses)
-    return None
-
-
-_REGISTRY_LOOKUPS = {
-    "npm": _npm_license,
-    "pip": _pypi_license,
-    "cargo": _crates_license,
-    "bundler": _rubygems_license,
-}
-
-
-def _load_cache() -> dict[str, str]:
-    try:
-        return json.loads(_CACHE_PATH.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-
-
-def _save_cache(cache: dict[str, str]) -> None:
-    try:
-        _CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
-        _CACHE_PATH.write_text(json.dumps(cache, sort_keys=True), encoding="utf-8")
-    except OSError:
-        pass  # a cache that can't persist is not worth failing a scan over
-
-
-def _resolve_licenses(
-    ecosystem: str, packages: list[LockedPackage], online: bool
-) -> tuple[list[LockedPackage], int]:
-    """Fills raw_license in place via the ecosystem's registry (with a
-    persistent name@version cache). Returns (packages, unresolved_count)."""
-    lookup = _REGISTRY_LOOKUPS.get(ecosystem)
-    pending = [p for p in packages if p.raw_license is None and p.version]
-    if lookup is None or not online:
-        return packages, len([p for p in packages if p.raw_license is None])
-
-    cache = _load_cache()
-    misses = []
-    for package in pending:
-        cached = cache.get(f"{ecosystem}:{package.name}@{package.version}")
-        if cached is not None:
-            package.raw_license = cached or None  # "" caches a known-missing license
-        else:
-            misses.append(package)
-
-    if misses:
-        with ThreadPoolExecutor(max_workers=_REGISTRY_WORKERS) as pool:
-            results = pool.map(lambda p: lookup(p.name, p.version), misses)
-        for package, raw in zip(misses, results, strict=True):
-            package.raw_license = raw
-            cache[f"{ecosystem}:{package.name}@{package.version}"] = raw or ""
-        _save_cache(cache)
-
-    return packages, sum(1 for p in packages if p.raw_license is None)
-
-
-# ---------------------------------------------------------------------------
-# Entry point
-# ---------------------------------------------------------------------------
-
-
-def scan_lockfile(ecosystem: str, project_path: Path, online: bool = True) -> list[Package]:
-    """Scans the first present lockfile for `ecosystem` in `project_path`.
-    Returns [] (silently) when no lockfile exists — the caller decides
-    whether that is worth a warning."""
-    lockfile_path = None
-    for name in LOCKFILE_NAMES.get(ecosystem, ()):
-        candidate = project_path / name
-        if candidate.exists():
-            lockfile_path = candidate
+def _parse_csproj(path: Path) -> list[LockedPackage]:
+    """Direct PackageReferences, with versions from the project file or the
+    nearest Directory.Packages.props. Transitive packages need a
+    packages.lock.json."""
+    central: dict[str, str] = {}
+    for parent in path.resolve().parents:
+        props = parent / "Directory.Packages.props"
+        if props.is_file():
+            for item in parse_xml(props.read_bytes()).iter("PackageVersion"):
+                central[(item.get("Include") or "").lower()] = item.get("Version") or ""
             break
-    if lockfile_path is None:
-        return []
+    packages = []
+    for item in parse_xml(path.read_bytes()).iter("PackageReference"):
+        name = item.get("Include")
+        if not name:
+            continue
+        version = item.get("Version") or item.findtext("Version") or central.get(name.lower())
+        private = item.get("PrivateAssets") or item.findtext("PrivateAssets") or ""
+        exact = version if version and re.fullmatch(r"\d[\w.+-]*", version) else None
+        packages.append(LockedPackage(name, exact, dev=private.lower() == "all"))
+    return _dedupe(packages)
 
+
+def read_nuget_assets(project: Path) -> list[LockedPackage]:
+    """The resolved graph `dotnet restore` leaves in obj/."""
     try:
-        locked = _PARSERS[lockfile_path.name](lockfile_path)
-    except Exception as exc:
-        logger.warning(
-            "Could not parse %s (%s) — skipping lockfile fallback for %s",
-            lockfile_path,
-            exc,
-            ecosystem,
-        )
-        return []
-    if not locked:
+        data = json.loads((project / "obj" / "project.assets.json").read_text(encoding="utf-8"))
+        return [
+            LockedPackage(*key.split("/", 1))
+            for key, info in (data.get("libraries") or {}).items()
+            if info.get("type") == "package" and "/" in key
+        ]
+    except (OSError, ValueError, AttributeError):
         return []
 
-    locked, unresolved = _resolve_licenses(ecosystem, locked, online)
 
-    source_note = "registry" if online and ecosystem in _REGISTRY_LOOKUPS else "lockfile"
-    logger.warning(
-        "%s: %s environment not available — fell back to %s (%d packages, "
-        "licenses from %s%s). Static fallback can't see what an install "
-        "would add or patch.",
-        project_path,
-        ecosystem,
-        lockfile_path.name,
-        len(locked),
-        source_note,
-        f", {unresolved} unresolved" if unresolved else "",
+def _parse_packages_config(path: Path) -> list[LockedPackage]:
+    return _dedupe(
+        LockedPackage(item.get("id", ""), item.get("version"), dev=item.get("developmentDependency") == "true")
+        for item in parse_xml(path.read_bytes()).iter("package")
+        if item.get("id")
     )
 
+
+def _parse_gradle_lockfile(path: Path) -> list[LockedPackage]:
+    """`group:artifact:version=compileClasspath,testRuntimeClasspath`"""
     packages = []
-    for entry in locked:
-        if entry.raw_license is not None:
-            license_id = normalize(entry.raw_license)
-            raw = entry.raw_license
-        else:
-            # Genuinely unresolved (offline, or the registry had nothing) —
-            # this is "we couldn't determine it", NOT "no license declared";
-            # the latter would wrongly fire the NO-LICENSE-FOUND rule's
-            # criticals for every package in an offline scan.
-            license_id = UNRECOGNIZED_LICENSE
-            raw = None
-        packages.append(
-            Package(
-                name=entry.name,
-                version=entry.version,
-                raw_license=raw,
-                license_id=license_id,
-                ecosystem=ecosystem,  # type: ignore[arg-type]
-                source=str(lockfile_path),
-            )
-        )
-    return packages
+    for line in path.read_text(encoding="utf-8").splitlines():
+        coordinates, _, configurations = line.partition("=")
+        parts = coordinates.strip().split(":")
+        if len(parts) == 3 and not line.startswith("#"):
+            test_only = all("test" in c.lower() for c in configurations.split(","))
+            packages.append(LockedPackage(f"{parts[0]}:{parts[1]}", parts[2], dev=test_only))
+    return _dedupe(packages)
+
+
+# --- Dispatch ---------------------------------------------------------------
+
+Parser = Callable[[Path], list[LockedPackage]]
+
+# Glob -> parser per ecosystem, best source first; the first glob that matches
+# in a directory is used, and every file it matches is read.
+LOCKFILES: dict[str, tuple[tuple[str, Parser], ...]] = {
+    "npm": (
+        ("package-lock.json", _parse_package_lock),
+        ("npm-shrinkwrap.json", _parse_package_lock),
+        ("pnpm-lock.yaml", _parse_pnpm_lock),
+        ("yarn.lock", _parse_yarn_lock),
+    ),
+    "pip": (
+        ("uv.lock", _parse_uv_lock),
+        ("poetry.lock", _parse_poetry_lock),
+        ("pdm.lock", _parse_poetry_lock),
+        ("Pipfile.lock", _parse_pipfile_lock),
+        ("requirements*.txt", _parse_requirements_txt),
+    ),
+    "go": (("go.mod", _parse_go_mod),),
+    "cargo": (("Cargo.lock", _parse_cargo_lock),),
+    "bundler": (("Gemfile.lock", _parse_gemfile_lock),),
+    "composer": (("composer.lock", _parse_composer_lock),),
+    "nuget": (
+        ("packages.lock.json", _parse_nuget_lock),
+        ("*.csproj", _parse_csproj),
+        ("packages.config", _parse_packages_config),
+    ),
+    # pom.xml needs its parents to mean anything: see maven.resolve_pom.
+    "maven": (("gradle.lockfile", _parse_gradle_lockfile),),
+}
+
+# Read when a directory has no lockfile: what is installed right there.
+INSTALLED: dict[str, Parser] = {
+    "npm": read_node_modules,
+    "pip": read_venv,
+    "nuget": read_nuget_assets,
+}
+INSTALLED_SOURCE = {"npm": "node_modules", "pip": ".venv", "nuget": "obj/project.assets.json"}

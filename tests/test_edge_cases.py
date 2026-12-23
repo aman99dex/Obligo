@@ -27,7 +27,7 @@ runner = CliRunner()
 
 
 def test_empty_directory_no_manifest(tmp_path):
-    sbom = scan_codebase(tmp_path)
+    sbom = scan_codebase(tmp_path, online=False)
     assert sbom.packages == []
     assert sbom.compose_images == []
 
@@ -39,27 +39,32 @@ def test_nonexistent_path_raises_clean_error():
     assert result.exit_code != 0
 
 
-def test_malformed_package_json_does_not_crash_scan(tmp_path):
-    (tmp_path / "package.json").write_text("{not valid json,,,")
-    with pytest.raises(ObligoError):
-        scan_codebase(tmp_path)
+def test_malformed_package_json_warns_and_scans_the_rest(tmp_path):
+    # Used to abort the whole scan. Real repositories (Babel) keep broken
+    # manifests as test fixtures.
+    (tmp_path / "broken").mkdir()
+    (tmp_path / "broken" / "package.json").write_text("{not valid json,,,")
+    (tmp_path / "requirements.txt").write_text("requests==2.31.0\n")
+    sbom = scan_codebase(tmp_path, online=False)
+    assert [p.name for p in sbom.packages] == ["requests"]
+    assert any("unreadable npm manifest" in w for w in sbom.warnings)
 
 
 def test_empty_package_json(tmp_path):
     (tmp_path / "package.json").write_text("{}")
-    sbom = scan_codebase(tmp_path)
+    sbom = scan_codebase(tmp_path, online=False)
     assert isinstance(sbom.packages, list)
 
 
 def test_empty_requirements_txt(tmp_path):
     (tmp_path / "requirements.txt").write_text("")
-    sbom = scan_codebase(tmp_path)
+    sbom = scan_codebase(tmp_path, online=False)
     assert isinstance(sbom.packages, list)
 
 
 def test_requirements_txt_only_comments(tmp_path):
     (tmp_path / "requirements.txt").write_text("# just a comment\n# another\n")
-    sbom = scan_codebase(tmp_path)
+    sbom = scan_codebase(tmp_path, online=False)
     assert isinstance(sbom.packages, list)
 
 
@@ -101,7 +106,7 @@ def test_path_with_spaces_and_unicode(tmp_path):
     weird_dir = tmp_path / "my project (v2) — 日本語"
     weird_dir.mkdir()
     (weird_dir / "requirements.txt").write_text("requests==2.31.0\n")
-    sbom = scan_codebase(weird_dir)
+    sbom = scan_codebase(weird_dir, online=False)
     assert isinstance(sbom.packages, list)
 
 
@@ -111,79 +116,29 @@ def test_deeply_nested_directory_does_not_recurse_infinitely(tmp_path):
         deep = deep / f"level{i}"
     deep.mkdir(parents=True)
     (tmp_path / "requirements.txt").write_text("requests==2.31.0\n")
-    sbom = scan_codebase(tmp_path)
+    sbom = scan_codebase(tmp_path, online=False)
     assert isinstance(sbom.packages, list)
-
-
-def test_multi_ecosystem_project_scans_all(tmp_path):
-    (tmp_path / "package.json").write_text(json.dumps({"name": "x", "version": "1.0.0"}))
-    (tmp_path / "requirements.txt").write_text("requests==2.31.0\n")
-    (tmp_path / "go.mod").write_text("module example.com/x\n\ngo 1.21\n")
-    sbom = scan_codebase(tmp_path)
-    assert isinstance(sbom.packages, list)
-    assert "license-checker" in sbom.scanner or "pip-licenses" in sbom.scanner
 
 
 def test_monorepo_with_nested_manifests_scans_all_ecosystems(tmp_path):
-    # Nothing at the project root — a realistic monorepo layout. Before the
-    # recursive manifest walk, scan_codebase only ever looked at the top
-    # level and this returned a silently "clean" SBOM with scanner="none".
-    (tmp_path / "frontend").mkdir()
-    (tmp_path / "frontend" / "package.json").write_text(json.dumps({"name": "x", "version": "1.0.0"}))
-    (tmp_path / "backend").mkdir()
-    (tmp_path / "backend" / "requirements.txt").write_text("requests==2.31.0\n")
-    (tmp_path / "services" / "x").mkdir(parents=True)
-    (tmp_path / "services" / "x" / "go.mod").write_text("module example.com/x\n\ngo 1.21\n")
-    sbom = scan_codebase(tmp_path)
-    assert "license-checker" in sbom.scanner
-    assert "pip-licenses" in sbom.scanner
-    assert "go-licenses" in sbom.scanner
-
-
-def test_monorepo_walk_skips_ignored_dirs(tmp_path):
-    (tmp_path / "package.json").write_text(json.dumps({"name": "x", "version": "1.0.0"}))
-    nested_in_ignored = tmp_path / "node_modules" / "some-dep"
-    nested_in_ignored.mkdir(parents=True)
-    (nested_in_ignored / "package.json").write_text(json.dumps({"name": "some-dep", "version": "1.0.0"}))
-    from obligo.scanner.codebase import _find_manifest_dirs
-
-    found = _find_manifest_dirs(tmp_path)
-    assert found["npm"] == [tmp_path]
-
-
-def test_poetry_project_resolves_venv_via_poetry_env_info(tmp_path, monkeypatch):
-    import shutil
-    import subprocess
-
-    from obligo.scanner.manifests import _target_python
-
-    (tmp_path / "pyproject.toml").write_text("[tool.poetry]\nname = \"x\"\nversion = \"0.1.0\"\n")
-    fake_venv = tmp_path / "fake-poetry-venv"
-    (fake_venv / "bin").mkdir(parents=True)
-    fake_python = fake_venv / "bin" / "python"
-    fake_python.write_text("")
-
-    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/poetry" if name == "poetry" else None)
-
-    def fake_run(cmd, **kwargs):
-        return subprocess.CompletedProcess(cmd, 0, stdout=str(fake_venv) + "\n", stderr="")
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-
-    assert _target_python(tmp_path) == str(fake_python)
-
-
-def test_non_poetry_pyproject_does_not_invoke_poetry(tmp_path, monkeypatch):
-    import shutil
-
-    from obligo.scanner.manifests import _target_python
-
-    # A pyproject.toml without a [tool.poetry] table (e.g. plain setuptools/
-    # hatch config) must not be treated as a Poetry project.
-    (tmp_path / "pyproject.toml").write_text("[project]\nname = \"x\"\nversion = \"0.1.0\"\n")
-    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/poetry" if name == "poetry" else None)
-
-    assert _target_python(tmp_path) is None
+    files = {
+        "frontend/yarn.lock": 'left-pad@^1:\n  version "1.3.0"\n',
+        "backend/requirements.txt": "requests==2.31.0\n",
+        "services/x/go.mod": "module example.com/x\n\ngo 1.21\n\nrequire github.com/a/b v1.0.0\n",
+        # Dependencies of dependencies are not separate projects.
+        "frontend/node_modules/dep/yarn.lock": 'ignored@^1:\n  version "1.0.0"\n',
+    }
+    for name, content in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    sbom = scan_codebase(tmp_path, online=False)
+    assert {(p.ecosystem, p.name) for p in sbom.packages} == {
+        ("npm", "left-pad"), ("pip", "requests"), ("go", "github.com/a/b"),
+    }  # fmt: skip
+    assert {p.source for p in sbom.packages} == {
+        "frontend/yarn.lock", "backend/requirements.txt", "services/x/go.mod",
+    }  # fmt: skip
 
 
 def test_permission_denied_directory_gives_clean_error(tmp_path):
@@ -195,7 +150,7 @@ def test_permission_denied_directory_gives_clean_error(tmp_path):
         # Should either scan cleanly (root/owner can still read) or raise a
         # ObligoError — never an unhandled PermissionError.
         try:
-            scan_codebase(restricted)
+            scan_codebase(restricted, online=False)
         except ObligoError:
             pass
     finally:
@@ -498,6 +453,6 @@ def test_duplicate_package_names_different_versions_both_tracked(rules):
 def test_malformed_docker_compose_degrades_to_warning(tmp_path):
     # A broken compose file is an input problem, not a scan-crashing one.
     (tmp_path / "docker-compose.yml").write_text("services: [unclosed")
-    sbom = scan_codebase(tmp_path)
+    sbom = scan_codebase(tmp_path, online=False)
     assert sbom.compose_images == []
     assert any("not valid YAML" in w for w in sbom.warnings)
