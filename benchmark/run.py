@@ -228,7 +228,8 @@ def verdicts(with_trivy, details):
             name=case["name"],
             version=case.get("version"),
             raw_license=case.get("license"),
-            license_id=normalize(case.get("license")),
+            # As in a scan: metadata that is silent is unknown, not "no licence".
+            license_id=normalize(case["license"]) if "license" in case else UNRECOGNIZED_LICENSE,
             ecosystem=case["ecosystem"],
             source="benchmark",
             dev=case.get("dev", False),

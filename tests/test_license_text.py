@@ -1,4 +1,5 @@
 import io
+import tarfile
 import zipfile
 
 import pytest
@@ -54,6 +55,31 @@ def test_nuget_licence_file_is_read_from_the_package(monkeypatch):
     assert registry._nuget_license("X", "1.0") == "MIT"
     replies["nupkg"] = b"not a zip"
     assert registry._nuget_license("X", "1.0") == r"see docs\License.md in the package"
+
+
+def tgz(**files):
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        for name, text in files.items():
+            info = tarfile.TarInfo(f"package/{name}")
+            info.size = len(text.encode())
+            archive.addfile(info, io.BytesIO(text.encode()))
+    return buffer.getvalue()
+
+
+def test_npm_licence_file_is_read_when_metadata_is_empty(monkeypatch):
+    # khroma 2.1.0: no "license" in package.json, an MIT file in the package.
+    manifest = {"dist": {"tarball": "https://registry.npmjs.org/khroma/-/khroma-2.1.0.tgz"}}
+    monkeypatch.setattr(registry, "fetch_json", lambda url: manifest)
+    archive = tgz(**{"index.js": "x", "license": MIT})
+    monkeypatch.setattr(registry, "fetch", lambda url: archive)
+    assert registry._npm_license("khroma", "2.1.0") == "MIT"
+
+    # Two files: a dual licence, or a second one for part of the code.
+    archive = tgz(**{"LICENSE": MIT, "LICENSE-MIT": MIT})
+    assert registry._npm_license("khroma", "2.1.0") is None
+    archive = b"\x1f\x8bbroken"
+    assert registry._npm_license("khroma", "2.1.0") is None
 
 
 def test_nuget_licence_url_only_contacts_github(monkeypatch):

@@ -117,13 +117,15 @@ BSL adds time. Each release names a change date, about four years after release,
 into open source. So the right answer for the same version changes by calendar. The evaluator
 takes `today` as a parameter, which keeps it testable.
 
-## 8. Three kinds of "no answer"
+## 8. Four kinds of "no answer"
 
-- The registry says: no licence. Then nobody gave you permission. Serious.
+- The package says it is unlicensed. Then nobody gave you permission. Serious.
+- The registry answers but names no licence. It may be in a file. Obligo looks into npm and NuGet
+  packages, and otherwise reports "unknown".
 - The registry did not respond. Then we know nothing. Try again.
 - There is a text nobody recognises. A person should read it.
 
-An earlier version stored all three as `None`, and cached it. The lesson is general: a cache of
+An earlier version stored most of these as `None`, and cached it. The lesson is general: a cache of
 failures turns a short outage into permanent wrong data. See
 [ADR 5](docs/adr/0005-unknown-is-a-result.md).
 
@@ -170,5 +172,5 @@ owe the library's source and notices, and with static linking a way to relink.
 **Why MIT for Obligo itself?** It should be usable in any pipeline without anyone needing Obligo to
 check it.
 
-**What would you do with more time?** Read licence files inside packages. That is where most of the
-remaining misses are. See [ROADMAP.md](ROADMAP.md).
+**What would you do with more time?** Read licence files in more kinds of packages. That is where most of
+the remaining misses are. See [ROADMAP.md](ROADMAP.md).

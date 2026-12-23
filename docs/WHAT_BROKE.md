@@ -13,7 +13,7 @@ exception, is reported, is not cached, and cached answers expire.
 
 **Every image with a missing licence field reported critical "no licence".** syft leaves the field
 empty for most compiled binaries. "The scanner did not see one" was treated like "the author
-granted none". The first is now `unknown`; only a registry's explicit answer is the second.
+granted none". The first is now `unknown`. Only a package that says it is unlicensed is the second.
 
 **SSPL fired on everyone using MongoDB.** The rule triggered on any network use. SSPL section 13 is
 about offering the program itself as a service, and MongoDB's FAQ says so. The rule had been written

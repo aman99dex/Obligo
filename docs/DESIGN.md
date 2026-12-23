@@ -46,8 +46,9 @@ Every scan command builds an `SBOM` (packages plus warnings) and hands it to the
 ## Severities
 
 `critical`: not allowed as deployed. `warning`: an obligation to meet or a question to settle.
-`unknown`: the licence could not be determined. `info`: worth knowing. A package with no licence
-at all is not "unknown": nobody gave permission to use it, so it has its own rule.
+`unknown`: the licence could not be determined. `info`: worth knowing. A package that states it
+is unlicensed (npm's `UNLICENSED`, for one) is not "unknown": nobody gave permission to use it, so
+it has its own rule.
 
 ## Adding an ecosystem
 

@@ -13,7 +13,7 @@ Added
 - Licence by release for 17 relicensed products, read from their git tags, with BSL change dates.
 - pnpm multi-document, Yarn Berry, `Pipfile.lock`, `pdm.lock`, `go.mod`, NuGet lock and assets files.
 - Development dependencies are judged as internal use, also for Yarn, Cargo and Bundler.
-- NuGet packages that only name a licence file: the file is read and recognised.
+- npm and NuGet packages without usable licence metadata: the licence file inside the package is read.
 - `--exclude`. Rules for RSALv2, Elastic-1.0, CockroachDB, FSL and 157 permissive licences.
 - An accuracy benchmark with hand-assigned labels (`benchmark/`).
 

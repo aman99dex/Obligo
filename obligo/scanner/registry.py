@@ -10,11 +10,13 @@ LookupFailed ("could not find out"). Only the first two are cached. Caching a
 rate-limited reply as "no licence" once poisoned every later scan.
 """
 
+import gzip
 import io
 import json
 import logging
 import os
 import re
+import tarfile
 import time
 import urllib.error
 import urllib.parse
@@ -137,7 +139,35 @@ def _deps_dev_license(ecosystem: str, name: str, version: str) -> str | None:
 
 def _npm_license(name: str, version: str) -> str | None:
     data = fetch_json(f"https://registry.npmjs.org/{_quote(name)}/{_quote(version)}")
-    return npm_license_field(data or {})
+    declared = npm_license_field(data or {})
+    if data is None or (declared and normalize(declared) != UNRECOGNIZED_LICENSE):
+        return declared
+    # "SEE LICENSE IN ..." or nothing at all: look into the package.
+    archive_url = str((data.get("dist") or {}).get("tarball"))
+    if not archive_url.startswith("https://registry.npmjs.org/"):
+        return declared
+    return identify_license_text(_read_tgz_license(fetch(archive_url) or b"")) or declared
+
+
+_MAX_UNPACKED_BYTES = 20 * 1024 * 1024
+_LICENSE_FILE_RE = re.compile(r"[^/]+/(licen[sc]e|copying)([.-](md|txt|markdown|mit))?", re.I)
+
+
+def _read_tgz_license(archive: bytes) -> str:
+    """Text of the top-level licence file in an npm package. "" when there is
+    none or more than one, since then no single file is the answer."""
+    texts = []
+    try:
+        # Unpacked up to a limit first, so a compression bomb stays small.
+        data = gzip.GzipFile(fileobj=io.BytesIO(archive)).read(_MAX_UNPACKED_BYTES)
+        with tarfile.open(fileobj=io.BytesIO(data)) as package:
+            for member in package:
+                if member.isfile() and _LICENSE_FILE_RE.fullmatch(member.name):
+                    content = package.extractfile(member)
+                    texts.append(content.read(200_000) if content else b"")
+    except (tarfile.TarError, OSError, EOFError, zlib.error):
+        return ""
+    return texts[0].decode("utf-8-sig", errors="replace") if len(texts) == 1 else ""
 
 
 def npm_license_field(manifest: dict) -> str | None:
