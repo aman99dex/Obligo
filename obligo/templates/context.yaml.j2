@@ -28,18 +28,19 @@ you_are_the_operator: true
 you_distribute_modified_version: false
 
 # Does your company compete with the software vendor in the same market?
-# (relevant for HashiCorp BSL-licensed packages: Terraform, Vault, Consul)
+# (relevant for BSL and FSL: Terraform, Vault, Consul, Sentry)
 you_compete_with_vendor: false
 
 # Do end users interact with this software over a network?
-# (relevant for AGPL/SSPL — network use can be a distribution trigger)
+# (relevant for AGPL: network users of a modified version must be offered its source)
 users_interact_over_network: false
 
 # Is your company's own source code kept proprietary?
 source_is_proprietary: true
 
-# Do you offer this software as a managed/hosted service to third parties?
-# (relevant for Elastic License 2.0)
+# Is a third-party product itself what you sell as a service ("hosted Redis"),
+# rather than something your own product uses internally?
+# (relevant for SSPL, RSALv2, Elastic License 2.0, BSL, Commons Clause)
 you_offer_as_managed_service: false
 
 # Does your company compete with Elastic in the same market?

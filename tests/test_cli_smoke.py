@@ -93,7 +93,7 @@ def test_scan_report_survives_broken_history_db(tmp_path, monkeypatch):
 
     result = runner.invoke(app, ["scan", "codebase", str(project), "--context", str(context)])
     assert result.exit_code == 0
-    assert "No findings" in result.output
+    assert "No packages found" in result.output
 
 
 def test_scan_codebase_rejects_bad_fail_on_value(tmp_path):
@@ -199,4 +199,5 @@ def test_terminal_report_can_be_written_to_a_file(tmp_path):
         app, ["scan", "codebase", str(tmp_path), "-c", str(context), "-o", str(out)]
     )
     assert result.exit_code == 0
-    assert "0 critical" in out.read_text(encoding="utf-8")
+    # Nothing to scan must not read like a clean result.
+    assert "No packages found" in out.read_text(encoding="utf-8")

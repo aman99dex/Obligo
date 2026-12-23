@@ -20,8 +20,10 @@ def render_json(
     findings: list[Finding],
     warnings: list[str] | None = None,
     waived: list[WaivedFinding] | None = None,
+    packages_scanned: int = 0,
 ) -> str:
     payload = {
+        "packages_scanned": packages_scanned,
         "findings": [f.model_dump() for f in findings],
         "warnings": warnings or [],
         # Waived findings stay in the payload — a suppression must be
@@ -63,6 +65,7 @@ def render_terminal(
     console: Console | None = None,
     fail_on: FailOn = "critical",
     waived: list[WaivedFinding] | None = None,
+    packages_scanned: int = 0,
 ) -> int:
     console = console or Console()
     critical = [f for f in findings if f.severity == "critical"]
@@ -76,8 +79,10 @@ def render_terminal(
         if findings:
             for finding in sorted(findings, key=lambda f: SEVERITY_ORDER[f.severity]):
                 _print_finding(console, finding)
-        else:
+        elif packages_scanned:
             console.print("[bold green]No findings.[/bold green]")
+        else:
+            console.print("[bold yellow]No packages found, so nothing was checked.[/bold yellow]")
 
         for w in waived or []:
             expiry = f", expires {w.expires}" if w.expires else ""
@@ -87,7 +92,7 @@ def render_terminal(
             )
 
     summary = (
-        f"{len(critical)} critical, {len(warning)} warning, "
+        f"{packages_scanned} packages: {len(critical)} critical, {len(warning)} warning, "
         f"{len(info)} info, {len(unknown)} unknown"
     )
     if waived:

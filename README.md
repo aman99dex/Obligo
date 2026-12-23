@@ -67,7 +67,7 @@ Gradle projects. Prints to the terminal or writes HTML, JSON, CycloneDX 1.5 and 
 code 1 means a finding at or above `--fail-on` (default `critical`); `--strict` also fails an
 incomplete scan. Accepted risks go into `.obligo.yaml` as waivers with a reason and an expiry date.
 
-[docs/REFERENCE.md](docs/REFERENCE.md) has every command, context field, file format and the rule syntax.
+[docs/REFERENCE.md](https://github.com/aman99dex/Obligo/blob/main/docs/REFERENCE.md) has every command, context field, file format and the rule syntax.
 
 ## How good is it
 
@@ -90,7 +90,7 @@ rules, so take that as a consistency check. Trivy's fixed severity per licence, 
 alternative, matches 19.
 
 A first scan of n8n (2,552 packages) takes 13 s, a repeated one 1 s.
-[Method, all results and every miss](benchmark/README.md); one command reproduces them.
+[Method, all results and every miss](https://github.com/aman99dex/Obligo/blob/main/benchmark/README.md); one command reproduces them.
 
 ## Before you trust a clean scan
 
@@ -99,12 +99,12 @@ A first scan of n8n (2,552 packages) takes 13 s, a repeated one 1 s.
 - It assumes a runtime library is part of your program. If you only execute it, waive the finding.
 - What it could not determine is reported as `unknown` or as a warning, never as clean.
 
-The full list is in [docs/LIMITATIONS.md](docs/LIMITATIONS.md), and `obligo limitations` prints it.
+The full list is in [docs/LIMITATIONS.md](https://github.com/aman99dex/Obligo/blob/main/docs/LIMITATIONS.md), and `obligo limitations` prints it.
 
 ## Read more
 
-[Design](docs/DESIGN.md) and [decisions](docs/adr) · [What broke, and why](docs/WHAT_BROKE.md) ·
-[The project explained from zero](LEARN.md) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) ·
-[Contributing](CONTRIBUTING.md)
+[Design](https://github.com/aman99dex/Obligo/blob/main/docs/DESIGN.md) and [decisions](https://github.com/aman99dex/Obligo/tree/main/docs/adr) · [What broke, and why](https://github.com/aman99dex/Obligo/blob/main/docs/WHAT_BROKE.md) ·
+[The project explained from zero](https://github.com/aman99dex/Obligo/blob/main/LEARN.md) · [Changelog](https://github.com/aman99dex/Obligo/blob/main/CHANGELOG.md) · [Roadmap](https://github.com/aman99dex/Obligo/blob/main/ROADMAP.md) ·
+[Contributing](https://github.com/aman99dex/Obligo/blob/main/CONTRIBUTING.md)
 
 MIT licensed.

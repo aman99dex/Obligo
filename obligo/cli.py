@@ -189,7 +189,9 @@ def _report(
         elif fmt == "sarif":
             output_text = render_sarif(findings, sbom)
         else:
-            output_text = render_json(findings, warnings=warnings, waived=waived)
+            output_text = render_json(
+                findings, warnings=warnings, waived=waived, packages_scanned=len(sbom.packages)
+            )
         if output:
             # Explicit UTF-8: license texts and author names are routinely
             # non-ASCII, and the platform default on Windows (cp1252) would
@@ -223,9 +225,16 @@ def _report(
                 console=Console(file=file, width=100),
                 fail_on=fail_on,
                 waived=waived,
+                packages_scanned=len(sbom.packages),
             )
     return render_terminal(
-        findings, sbom.scan_target, quiet=quiet, console=console, fail_on=fail_on, waived=waived
+        findings,
+        sbom.scan_target,
+        quiet=quiet,
+        console=console,
+        fail_on=fail_on,
+        waived=waived,
+        packages_scanned=len(sbom.packages),
     )
 
 
