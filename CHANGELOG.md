@@ -13,6 +13,7 @@ Added
 - Licence by release for 17 relicensed products, read from their git tags, with BSL change dates.
 - pnpm multi-document, Yarn Berry, `Pipfile.lock`, `pdm.lock`, `go.mod`, NuGet lock and assets files.
 - Development dependencies are judged as internal use, also for Yarn, Cargo and Bundler.
+- NuGet packages that only name a licence file: the file is read and recognised.
 - `--exclude`. Rules for RSALv2, Elastic-1.0, CockroachDB, FSL and 157 permissive licences.
 - An accuracy benchmark with hand-assigned labels (`benchmark/`).
 
@@ -25,6 +26,7 @@ Changed
 - SSPL is critical only when you offer the product itself as a service. AGPL on an unmodified
   standalone server is no longer critical. Commons Clause is a warning unless you sell the software
   as a service.
+- The terminal report is a list instead of a table, and `--output` works for it.
 - For `A OR B`, the milder side is assumed to be chosen and the other is reported as info.
 - Missing metadata in images is `unknown`, not "no licence".
 - Registry answers are cached for 90 days and failures never. Old caches are discarded.

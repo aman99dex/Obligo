@@ -10,13 +10,17 @@ LookupFailed ("could not find out"). Only the first two are cached. Caching a
 rate-limited reply as "no licence" once poisoned every later scan.
 """
 
+import io
 import json
 import logging
 import os
+import re
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
+import zlib
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -25,6 +29,7 @@ from xml.parsers import expat
 
 from obligo import __version__
 from obligo.core.license_normalize import UNRECOGNIZED_LICENSE, normalize
+from obligo.core.license_text import identify_license_text
 
 logger = logging.getLogger(__name__)
 
@@ -191,10 +196,9 @@ def _rubygems_license(name: str, version: str) -> str | None:
 
 
 def _nuget_license(name: str, version: str) -> str | None:
-    key, ver = name.lower(), version.lower()
-    data = fetch(
-        f"https://api.nuget.org/v3-flatcontainer/{_quote(key)}/{_quote(ver)}/{_quote(key)}.nuspec"
-    )
+    key, ver = _quote(name.lower()), _quote(version.lower())
+    base = f"https://api.nuget.org/v3-flatcontainer/{key}/{ver}/{key}"
+    data = fetch(f"{base}.nuspec")
     if data is None:
         return None
     try:
@@ -204,9 +208,33 @@ def _nuget_license(name: str, version: str) -> str | None:
     declared = root.find("./metadata/license")
     if declared is not None and declared.get("type") == "expression":
         return declared.text
+    if declared is not None and declared.text:
+        archive = fetch(f"{base}.{ver}.nupkg")
+        text = _read_zip_member(archive or b"", declared.text.replace("\\", "/"))
+        return identify_license_text(text) or f"see {declared.text} in the package"
     url = root.findtext("./metadata/licenseUrl") or ""
-    # Placeholder NuGet writes when the licence is a file inside the package.
-    return None if "deprecateLicenseUrl" in url else url or None
+    # The address is the package author's, so only this one host is contacted.
+    if match := _GITHUB_FILE_RE.fullmatch(url):
+        text = fetch(f"https://raw.githubusercontent.com/{match[1]}/{match[2]}") or b""
+        return identify_license_text(text.decode("utf-8-sig", errors="replace")) or url
+    return url or None
+
+
+_GITHUB_FILE_RE = re.compile(
+    r"https?://(?:www\.)?(?:github\.com|raw\.githubusercontent\.com)"
+    r"/([\w.-]+/[\w.-]+)/(?:blob/|raw/)?([\w./-]+)"
+)
+
+
+def _read_zip_member(archive: bytes, name: str) -> str:
+    """Text of one small file in a zip, or "" if it is missing or suspicious."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive)) as package:
+            if package.getinfo(name).file_size > 200_000:
+                return ""
+            return package.read(name).decode("utf-8-sig", errors="replace")
+    except (KeyError, ValueError, OSError, RuntimeError, zipfile.BadZipFile, zlib.error):
+        return ""
 
 
 def _maven_license(name: str, version: str) -> str | None:

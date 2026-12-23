@@ -41,7 +41,8 @@ it (default `critical`), **2** usage or tool error, or an incomplete scan with `
 | Java | `pom.xml` with parents, properties, BOM imports and transitive dependencies; `gradle.lockfile` | |
 
 Licences the files do not record come from npm, PyPI, RubyGems, NuGet and Maven Central, then
-from [deps.dev](https://deps.dev), which is the only source for Go and Rust. Answers are cached
+from [deps.dev](https://deps.dev), which is the only source for Go and Rust. For NuGet packages that
+only name a licence file, the file is read from the package or from GitHub. Answers are cached
 in `~/.obligo/registry-cache.json` for 90 days ("declares none" for 7). Failed lookups are
 reported and never cached. Workspace, git and private-registry packages are never looked up, so
 internal names do not leave the machine. `--offline` sends nothing at all.

@@ -30,9 +30,9 @@ KNOWN_LIMITATIONS: list[Limitation] = [
         summary="Licences are what packages declare, not what every file says",
         detail=(
             "Registries hold what the author typed. A package that declares MIT and vendors a GPL "
-            "file scans as MIT, and one whose metadata only says 'see LICENSE file' is reported as "
-            "unknown, because Obligo does not read licence texts itself. deps.dev, which does, "
-            "fills part of the gap. `--deep` runs ScanCode over the checkout, not over the "
+            "file scans as MIT. Licence texts are read only for NuGet packages, and only if the "
+            "file is one common licence and nothing else. Elsewhere, metadata that just says 'see "
+            "LICENSE' is reported as unknown unless deps.dev has identified the file. `--deep` runs ScanCode over the checkout, not over the "
             "dependencies."
         ),
     ),

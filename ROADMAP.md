@@ -2,9 +2,8 @@
 
 Open, most useful first:
 
-1. **Read licence files.** A NuGet package whose metadata says "see LICENSE.txt" is unknown
-   today; it is the largest group of misses in the [benchmark](benchmark/README.md). The file is
-   inside the published package.
+1. **Read licence files beyond NuGet.** npm, PyPI and crates.io packages contain them too. This is
+   where most of the remaining misses in the [benchmark](benchmark/README.md) are.
 2. **Per-package linking facts.** Let `context.yaml` say "this one runs as a separate process",
    instead of a waiver.
 3. **`go.sum`/build-list awareness.** go.mod lists test-only modules of dependencies too.

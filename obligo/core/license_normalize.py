@@ -481,7 +481,11 @@ def _parse(text: str, depth: int = 0) -> _Branches:
     if known:
         return [tuple(branch.split(" AND ")) for branch in known.split(" OR ")]
     if text.startswith(("http://", "https://")):
-        return _UNRECOGNIZED
+        # opensource.org/licenses/<id> and spdx.org/licenses/<id>[.html]
+        match = re.fullmatch(
+            r"https?://(?:www\.)?(?:opensource|spdx)\.org/licenses?/([\w.-]+)", text
+        )
+        return _parse(match[1].removesuffix(".html"), depth + 1) if match else _UNRECOGNIZED
 
     for sep, is_choice in _OPERATORS:
         parts = _split_top_level(text, sep)

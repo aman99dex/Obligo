@@ -36,7 +36,7 @@ IMAGES = [
     ("hashicorp/terraform:1.6.6", "terraform", "BUSL-1.1", True),
     ("hashicorp/vault:1.13.12", "vault", "MPL-2.0", False),
     ("hashicorp/vault:1.13.13", "vault", "BUSL-1.1", True),
-    ("mongo:7.0.14", "mongodb", "SSPL-1.0", True),
+    ("mongo:7.0.14", "mongodb-org-server", "SSPL-1.0", True),
     ("grafana/grafana:10.4.0", "grafana", "AGPL-3.0", False),
     ("postgres:16-alpine", "postgresql", "PostgreSQL", False),
 ]

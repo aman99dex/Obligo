@@ -1,0 +1,80 @@
+import io
+import zipfile
+
+import pytest
+
+from obligo.core.license_normalize import normalize
+from obligo.core.license_text import identify_license_text
+from obligo.scanner import registry
+
+MIT = """The MIT License (MIT)
+
+Copyright (c) 2015 Example & Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction.
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+"""
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (MIT, "MIT"),
+        ("# Polyform Noncommercial License 1.0.0\n\n<https://...>", "PolyForm-Noncommercial-1.0.0"),
+        ("GNU LESSER GENERAL PUBLIC LICENSE\n Version 3, 29 June 2007", "LGPL-3.0"),
+        # QuestPDF: MIT for small companies, a paid licence for the others.
+        ("Companies above $1M revenue need a commercial licence. " * 30 + MIT, None),
+        ("GNU GENERAL PUBLIC LICENSE Version 3 " + "word " * 8000, None),
+        # The preamble of another text mentions the GPL without being it.
+        ("This software is not under the GNU General Public License version 3.", None),
+        ("", None),
+    ],
+)
+def test_identify_license_text(text, expected):
+    assert identify_license_text(text) == expected
+
+
+def nuspec(inner):
+    return f"<package><metadata>{inner}</metadata></package>".encode()
+
+
+def test_nuget_licence_file_is_read_from_the_package(monkeypatch):
+    # CommandLineParser 2.9.1 and libse 4.0.8 (GPL-3.0) declare only a file name.
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as package:
+        package.writestr("docs/License.md", MIT)
+    replies = {
+        "nuspec": nuspec(r'<license type="file">docs\License.md</license>'),
+        "nupkg": archive.getvalue(),
+    }
+    monkeypatch.setattr(registry, "fetch", lambda url: replies[url.rsplit(".", 1)[-1]])
+    assert registry._nuget_license("X", "1.0") == "MIT"
+    replies["nupkg"] = b"not a zip"
+    assert registry._nuget_license("X", "1.0") == r"see docs\License.md in the package"
+
+
+def test_nuget_licence_url_only_contacts_github(monkeypatch):
+    asked = []
+    url = "https://github.com/moq/moq4/blob/main/License.txt"
+
+    def fetch(address):
+        asked.append(address)
+        return nuspec(f"<licenseUrl>{url}</licenseUrl>") if "nuget.org" in address else MIT.encode()
+
+    monkeypatch.setattr(registry, "fetch", fetch)
+    assert registry._nuget_license("Moq", "4.18.4") == "MIT"
+    assert asked[-1] == "https://raw.githubusercontent.com/moq/moq4/main/License.txt"
+
+    url = "http://169.254.169.254/github.com/a/b/blob/main/LICENSE"
+    asked.clear()
+    assert registry._nuget_license("Evil", "1.0") == url
+    assert len(asked) == 1  # the nuspec, nothing else
+
+
+def test_licence_id_urls():
+    assert normalize("http://opensource.org/licenses/Apache-2.0") == "Apache-2.0"
+    assert normalize("https://spdx.org/licenses/BSD-3-Clause.html") == "BSD-3-Clause"
+    assert normalize("https://example.com/licenses/MIT") == "UNRECOGNIZED-LICENSE"
