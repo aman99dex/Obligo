@@ -1,4 +1,4 @@
-# Obligo
+# Obligo: open source license compliance scanner that knows how you deploy
 
 [![PyPI](https://img.shields.io/pypi/v/obligo)](https://pypi.org/project/obligo/)
 [![Python](https://img.shields.io/pypi/pyversions/obligo)](https://pypi.org/project/obligo/)
