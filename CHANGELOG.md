@@ -27,6 +27,8 @@ Changed
   standalone server is no longer critical. Commons Clause is a warning unless you sell the software
   as a service.
 - The terminal report is a list instead of a table, and `--output` works for it.
+- The Business Source License has its SPDX id, `BUSL-1.1`, instead of `BSL-1.1`. Waivers with the old
+  id still work.
 - For `A OR B`, the milder side is assumed to be chosen and the other is reported as info.
 - Missing metadata in images is `unknown`, not "no licence".
 - Registry answers are cached for 90 days and failures never. Old caches are discarded.

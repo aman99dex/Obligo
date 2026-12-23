@@ -75,7 +75,7 @@ class LicenseRule(BaseModel):
     # Packages matching package_patterns but ALSO matching one of these are
     # excluded from the rule — for monorepo siblings published under a
     # different license from the same repo (e.g. hashicorp/consul/api ships
-    # MPL-2.0, not consul's own BSL-1.1, but a glob broad enough to catch
+    # MPL-2.0, not consul's own BUSL-1.1, but a glob broad enough to catch
     # consul's own internal subpackages also catches it).
     package_exclude_patterns: list[str] = Field(default_factory=list)
     # Restricts package_patterns matching to these ecosystems (empty = all).
@@ -84,7 +84,7 @@ class LicenseRule(BaseModel):
     # exists because bare-name patterns ("consul", "redis", "vault") collide
     # with same-named client libraries on npm/pip that ship under permissive
     # licenses (npm's `redis` is MIT, npm's `consul` is a client, not the
-    # BSL-1.1 server).
+    # BUSL-1.1 server).
     ecosystems: list[str] = Field(default_factory=list)
     violations: list[Violation] = Field(default_factory=list)
     references: list[str] = Field(default_factory=list)
@@ -305,7 +305,7 @@ def find_rules_for_package(
     # is missing (syft reports licenses:[] for compiled binaries); license-id
     # matching exists for packages that *declare* a catalogued license under
     # any name. Historically a rule with package_patterns was unreachable by
-    # license string, so a package declaring "BSL-1.1" that wasn't named
+    # license string, so a package declaring "BUSL-1.1" that wasn't named
     # terraform/vault/etc. silently degraded to an info-level "uncatalogued"
     # finding.
     #

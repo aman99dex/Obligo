@@ -281,13 +281,11 @@ def ids_text(expression):
 def trivy_severities(expressions):
     """{licence id: 0..4} as `trivy sbom --scanners license` rates them."""
     order = {"UNKNOWN": 2, "LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
-    # Trivy knows SPDX spellings only.
-    spelling = {"BSL-1.1": "BUSL-1.1"}
     wanted = sorted({i for expression in expressions for i in ids(expression)})
     components = [
         {
             "type": "library", "name": f"p{n}", "version": "1", "purl": f"pkg:npm/p{n}@1",
-            "bom-ref": f"p{n}", "licenses": [{"license": {"name": spelling.get(licence, licence)}}],
+            "bom-ref": f"p{n}", "licenses": [{"license": {"name": licence}}],
         }
         for n, licence in enumerate(wanted)
     ]  # fmt: skip

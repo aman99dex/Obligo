@@ -131,7 +131,7 @@ def _to_package(artifact: dict, image_ref: str) -> Package:
     ecosystem = _map_ecosystem(artifact_type)
     if ecosystem == "maven" and (parsed := parse_purl(artifact.get("purl") or "")):
         name = parsed[1]  # syft names a jar by its artifactId alone
-    if ecosystem == "go" and str(version).startswith("v0.0.0-"):
+    if ecosystem == "go" and str(version).startswith(("v0.0.0-", "UNKNOWN", "(devel)")):
         version = _tag_version(image_ref, name) or version
     return Package(
         name=name,

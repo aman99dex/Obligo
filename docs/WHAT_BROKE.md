@@ -37,6 +37,10 @@ in Flask's lockfile and 46 of 77 in Poetry's.
 
 **`MIT/Apache-2.0`, the old Cargo spelling, was not recognised**, nor were most compound expressions.
 
+**The Business Source License was called `BSL-1.1`.** SPDX's id is `BUSL-1.1`; `BSL-1.0` is the harmless
+Boost licence. The wrong id went into every CycloneDX file. Found by scanning Terraform's image and
+comparing with a label.
+
 ## Silence that looked like success
 
 **spring-petclinic scanned clean.** There was no Java support and nothing said so. The same held for

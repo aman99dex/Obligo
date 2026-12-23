@@ -34,14 +34,14 @@ def licence(name, version, ecosystem="os"):
         ("grafana", "7.5.17", "Apache-2.0"),
         ("grafana", "8.0.0", "AGPL-3.0"),
         ("terraform", "1.5.7", "MPL-2.0"),
-        ("terraform", "1.6.0", "BSL-1.1"),
+        ("terraform", "1.6.0", "BUSL-1.1"),
         # Relicensed on three branches at once: a later version number is not
         # always the more restrictive one.
         ("vault", "1.13.12", "MPL-2.0"),
-        ("vault", "1.13.13", "BSL-1.1"),
+        ("vault", "1.13.13", "BUSL-1.1"),
         ("vault", "1.14.8", "MPL-2.0"),
-        ("vault", "1.14.9", "BSL-1.1"),
-        ("vault", "1.15.0", "BSL-1.1"),
+        ("vault", "1.14.9", "BUSL-1.1"),
+        ("vault", "1.15.0", "BUSL-1.1"),
         # Published more than four years ago / still inside its BSL term.
         ("cockroach", "19.2.0", "Apache-2.0"),
         ("cockroach", "24.3.0", "CockroachDB-Software-License"),
@@ -83,13 +83,13 @@ def test_bsl_release_converts_on_its_change_date():
         package, changed.replace(day=changed.day) - (date(2, 1, 2) - date(2, 1, 1))
     )
     on_the_day = release_license(package, changed)
-    assert before.license_id == "BSL-1.1" and before.converted is None
+    assert before.license_id == "BUSL-1.1" and before.converted is None
     assert on_the_day.license_id == "Apache-2.0" and str(changed) in on_the_day.converted
 
 
 def test_release_newer_than_the_table_keeps_the_licence_but_not_the_date():
     package = Package(name="terraform", version="99.0.0", ecosystem="docker", source="test")
-    assert release_license(package, date(2099, 1, 1)).license_id == "BSL-1.1"
+    assert release_license(package, date(2099, 1, 1)).license_id == "BUSL-1.1"
 
 
 def test_table_is_well_formed():
@@ -99,7 +99,7 @@ def test_table_is_well_formed():
         for release in product["releases"]:
             assert release["low"] <= release["high"]
             assert release["source"].startswith("https://github.com/")
-            if release["license"] == "BSL-1.1":
+            if release["license"] == "BUSL-1.1":
                 date.fromisoformat(release["change_date"])
 
 

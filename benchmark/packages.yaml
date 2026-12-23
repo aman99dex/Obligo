@@ -7,7 +7,7 @@
 #
 # set: random = drawn with a fixed seed from the lockfiles of 15 open source
 #      repositories; hard = chosen by hand because the licence is awkward.
-# Ids are SPDX without the -only/-or-later suffix. BSL-1.1 is SPDX's BUSL-1.1.
+# Ids are SPDX without the -only/-or-later suffix. BUSL-1.1 is the Business Source License.
 # PROPRIETARY: terms with no SPDX id. NONE: no licence statement anywhere.
 - {set: "random", ecosystem: "npm", name: "@1password/connect", version: "1.4.2", license: "MIT", source: "https://registry.npmjs.org/@1password/connect/-/connect-1.4.2.tgz#package/LICENSE.md"}
 - {set: "random", ecosystem: "npm", name: "@ai-sdk/provider", version: "4.0.39", license: "Apache-2.0", source: "https://registry.npmjs.org/@ai-sdk/provider/-/provider-4.0.39.tgz#package/LICENSE"}
@@ -165,9 +165,9 @@
 - {set: "hard", ecosystem: "pip", name: "packaging", version: "24.0", license: "Apache-2.0 OR BSD-2-Clause", source: "https://files.pythonhosted.org/packages/49/df/1fceb2f8900f8639e278b056416d49134fb8d84c5942ffaa01ad34782422/packaging-24.0-py3-none-any.whl#packaging-24.0.dist-info/LICENSE"}
 - {set: "hard", ecosystem: "pip", name: "docutils", version: "0.20.1", license: "PUBLIC-DOMAIN AND BSD-2-Clause AND BSD-3-Clause AND GPL-3.0", source: "https://files.pythonhosted.org/packages/26/87/f238c0670b94533ac0353a4e2a1a771a0cc73277b88bff23d3ae35a256c1/docutils-0.20.1-py3-none-any.whl#docutils-0.20.1.dist-info/COPYING.txt"}
 - {set: "hard", ecosystem: "go", name: "github.com/hashicorp/vault/api", version: "v1.12.0", license: "MPL-2.0", source: "https://proxy.golang.org/github.com/hashicorp/vault/api/@v/v1.12.0.zip#github.com/hashicorp/vault/api@v1.12.0/LICENSE"}
-- {set: "hard", ecosystem: "go", name: "github.com/hashicorp/consul", version: "v1.17.0", license: "BSL-1.1", source: "https://proxy.golang.org/github.com/hashicorp/consul/@v/v1.17.0.zip#github.com/hashicorp/consul@v1.17.0/LICENSE"}
+- {set: "hard", ecosystem: "go", name: "github.com/hashicorp/consul", version: "v1.17.0", license: "BUSL-1.1", source: "https://proxy.golang.org/github.com/hashicorp/consul/@v/v1.17.0.zip#github.com/hashicorp/consul@v1.17.0/LICENSE"}
 - {set: "hard", ecosystem: "go", name: "github.com/hashicorp/terraform", version: "v1.5.7", license: "MPL-2.0", source: "https://proxy.golang.org/github.com/hashicorp/terraform/@v/v1.5.7.zip#github.com/hashicorp/terraform@v1.5.7/LICENSE"}
-- {set: "hard", ecosystem: "go", name: "github.com/hashicorp/terraform", version: "v1.6.0", license: "BSL-1.1", source: "https://proxy.golang.org/github.com/hashicorp/terraform/@v/v1.6.0.zip#github.com/hashicorp/terraform@v1.6.0/LICENSE"}
+- {set: "hard", ecosystem: "go", name: "github.com/hashicorp/terraform", version: "v1.6.0", license: "BUSL-1.1", source: "https://proxy.golang.org/github.com/hashicorp/terraform/@v/v1.6.0.zip#github.com/hashicorp/terraform@v1.6.0/LICENSE"}
 - {set: "hard", ecosystem: "go", name: "github.com/grafana/loki", version: "v1.6.1", license: "Apache-2.0", source: "https://proxy.golang.org/github.com/grafana/loki/@v/v1.6.1.zip#github.com/grafana/loki@v1.6.1/LICENSE"}
 - {set: "hard", ecosystem: "go", name: "github.com/go-sql-driver/mysql", version: "v1.8.0", license: "MPL-2.0", source: "https://proxy.golang.org/github.com/go-sql-driver/mysql/@v/v1.8.0.zip#github.com/go-sql-driver/mysql@v1.8.0/LICENSE"}
 - {set: "hard", ecosystem: "go", name: "go.mongodb.org/mongo-driver", version: "v1.14.0", license: "Apache-2.0", source: "https://proxy.golang.org/go.mongodb.org/mongo-driver/@v/v1.14.0.zip#go.mongodb.org/mongo-driver@v1.14.0/LICENSE"}

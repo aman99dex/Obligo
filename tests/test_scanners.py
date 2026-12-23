@@ -83,6 +83,9 @@ def test_go_binary_with_pseudo_version_takes_the_image_tag(monkeypatch):
     packages = scan_docker_image("hashicorp/terraform:1.6.6", online=False).packages
     assert packages[0].version == "1.6.6"
     assert packages[1].version.startswith("v0.0.0-")
+    artifact |= {"name": "github.com/grafana/grafana", "version": "UNKNOWN"}
+    output = json.dumps({"artifacts": [artifact]})
+    assert scan_docker_image("grafana/grafana:10.4.0", online=False).packages[0].version == "10.4.0"
 
 
 @pytest.mark.parametrize(

@@ -82,7 +82,7 @@ def release_license(package: Package, today: date | None = None) -> ReleaseLicen
             return ReleaseLicense(
                 entry["change_license"],
                 entry["source"],
-                f"{product['product']} {package.version} was released under BSL-1.1 and converted "
+                f"{product['product']} {package.version} was released under BUSL-1.1 and converted "
                 f"to {entry['change_license']} on its Change Date, {changed}.",
             )
     return ReleaseLicense(entry["license"], entry["source"])

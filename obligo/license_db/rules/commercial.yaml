@@ -47,7 +47,7 @@
       message: "Internal use only — permitted under SUL-1.0 without restriction."
   references: ["https://docs.n8n.io/sustainable-use-license/"]
 
-- id: BSL-1.1
+- id: BUSL-1.1
   name: "Business Source License 1.1"
   risk_tier: commercial
   # Fallback for releases license_history.yaml cannot place. Whole module
@@ -65,10 +65,10 @@
     - "*/hashicorp/nomad"
     - "*/hashicorp/packer"
   # Bare names like "consul"/"vault" collide with same-named client
-  # libraries on npm/pip (npm's `consul` is an MIT client, not the BSL-1.1
+  # libraries on npm/pip (npm's `consul` is an MIT client, not the BUSL-1.1
   # server). Name matching only applies where the actual HashiCorp products
   # show up: Go module paths, OS/binary packages, and docker artifacts.
-  # A package on any ecosystem that *declares* BSL-1.1 still matches by
+  # A package on any ecosystem that *declares* BUSL-1.1 still matches by
   # license id regardless of this scoping.
   ecosystems: [go, os, docker]
   violations:
@@ -76,7 +76,7 @@
         you_compete_with_vendor: true
       severity: critical
       message: >
-        BSL-1.1 prohibits offering a competing product or service built on
+        BUSL-1.1 prohibits offering a competing product or service built on
         this software. Your company competes with the vendor in the same
         market.
       remediation: >
@@ -86,7 +86,7 @@
         you_offer_as_managed_service: true
       severity: warning
       message: >
-        BSL-1.1 allows production use only within the vendor's Additional
+        BUSL-1.1 allows production use only within the vendor's Additional
         Use Grant, and the grants commonly exclude offering the software to
         third parties as a hosted service (CockroachDB, HashiCorp).
       remediation: >
@@ -95,7 +95,7 @@
     - condition: {}
       severity: info
       message: >
-        BSL-1.1 is not an open source license. Production use is limited to
+        BUSL-1.1 is not an open source license. Production use is limited to
         the Additional Use Grant, which differs per vendor and version.
       remediation: >
         Read the Additional Use Grant in the LICENSE file of the exact

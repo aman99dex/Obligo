@@ -17,7 +17,7 @@ from obligo.core.license_normalize import normalize
         ("AGPL-3.0", "AGPL-3.0"),
         ("AGPL-3.0-only", "AGPL-3.0"),
         ("Sustainable Use License", "SUL-1.0"),
-        ("BSL-1.1", "BSL-1.1"),
+        ("BUSL-1.1", "BUSL-1.1"),
         # Found by scanning a real backend service:
         ("3-Clause BSD License", "BSD-3-Clause"),
         ("MIT-CMU", "MIT-CMU"),
@@ -131,8 +131,8 @@ def test_normalize_dual_license_agpl_text_is_flagged_not_missed(raw):
         # bare abbreviation stays with the riskier Business Source reading.
         ("BSL-1.0", "BSL-1.0"),
         ("Boost Software License 1.0 (BSL-1.0)", "BSL-1.0"),
-        ("BSL", "BSL-1.1"),
-        ("BSL-1.1", "BSL-1.1"),
+        ("BSL", "BUSL-1.1"),
+        ("BUSL-1.1", "BUSL-1.1"),
     ],
 )
 def test_normalize_expanded_rules_db_aliases(raw, expected):

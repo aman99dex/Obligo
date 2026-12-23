@@ -184,12 +184,12 @@ def test_tier_eligibility_excludes_startup_when_over_employee_threshold(rules):
 
 def test_bsl_triggered_only_when_competing(rules):
     ctx_not_competing = make_context(you_compete_with_vendor=False)
-    sbom = make_sbom(pkg("terraform", "BSL-1.1"))
+    sbom = make_sbom(pkg("terraform", "BUSL-1.1"))
     assert {f.severity for f in evaluate(sbom, ctx_not_competing, rules)} == {"info"}
 
     ctx_competing = make_context(you_compete_with_vendor=True)
     findings = evaluate(sbom, ctx_competing, rules)
-    assert any(f.severity == "critical" and f.rule_id == "BSL-1.1" for f in findings)
+    assert any(f.severity == "critical" and f.rule_id == "BUSL-1.1" for f in findings)
 
 
 def test_sspl_fires_for_a_managed_service_not_for_an_app_using_the_database(rules):
@@ -253,22 +253,22 @@ def test_redis_npm_client_library_is_not_flagged_as_the_server(rules):
 
 def test_npm_consul_client_is_not_swept_into_bsl(rules):
     # npm's `consul` is an MIT client library for Consul, not HashiCorp's
-    # BSL-1.1 server — previously a false critical under a competing context.
+    # BUSL-1.1 server — previously a false critical under a competing context.
     ctx = make_context(you_compete_with_vendor=True)
     sbom = make_sbom(pkg("consul", "MIT", ecosystem="npm"))
     findings = evaluate(sbom, ctx, rules)
-    assert all(f.rule_id != "BSL-1.1" for f in findings)
+    assert all(f.rule_id != "BUSL-1.1" for f in findings)
 
 
 def test_declared_bsl_license_string_matches_rule_regardless_of_name(rules):
-    # A package that DECLARES BSL-1.1 must reach the BSL rule even though
+    # A package that DECLARES BUSL-1.1 must reach the BSL rule even though
     # its name matches no package_pattern — historically name-scoped rules
     # were unreachable by license string and this degraded to info-level
     # "uncatalogued".
     ctx = make_context(you_compete_with_vendor=True)
-    sbom = make_sbom(pkg("some-random-fork", "BSL-1.1", ecosystem="pip"))
+    sbom = make_sbom(pkg("some-random-fork", "BUSL-1.1", ecosystem="pip"))
     findings = evaluate(sbom, ctx, rules)
-    assert any(f.severity == "critical" and f.rule_id == "BSL-1.1" for f in findings)
+    assert any(f.severity == "critical" and f.rule_id == "BUSL-1.1" for f in findings)
 
 
 def test_redis_internal_use_is_safe(rules):
@@ -298,7 +298,7 @@ def test_bsl_matches_go_module_path_reported_by_syft(rules):
     ctx = make_context(you_compete_with_vendor=True)
     sbom = make_sbom(pkg("github.com/hashicorp/terraform", "unknown", "v1.6.6", ecosystem="go"))
     findings = evaluate(sbom, ctx, rules)
-    assert any(f.severity == "critical" and f.rule_id == "BSL-1.1" for f in findings)
+    assert any(f.severity == "critical" and f.rule_id == "BUSL-1.1" for f in findings)
 
 
 def test_bsl_does_not_match_sibling_hashicorp_packages(rules):
@@ -307,7 +307,7 @@ def test_bsl_does_not_match_sibling_hashicorp_packages(rules):
     ctx = make_context(you_compete_with_vendor=True)
     sbom = make_sbom(pkg("github.com/hashicorp/terraform-plugin-go", "unknown", ecosystem="go"))
     findings = evaluate(sbom, ctx, rules)
-    assert all(f.rule_id != "BSL-1.1" for f in findings)
+    assert all(f.rule_id != "BUSL-1.1" for f in findings)
 
 
 def test_bsl_excludes_consul_api_sibling_package(rules):
@@ -317,7 +317,7 @@ def test_bsl_excludes_consul_api_sibling_package(rules):
     ctx = make_context(you_compete_with_vendor=True, you_distribute_modified_version=True)
     sbom = make_sbom(pkg("github.com/hashicorp/consul/api", "MPL-2.0", ecosystem="go"))
     findings = evaluate(sbom, ctx, rules)
-    assert all(f.rule_id != "BSL-1.1" for f in findings)
+    assert all(f.rule_id != "BUSL-1.1" for f in findings)
     assert any(f.rule_id == "MPL-2.0" for f in findings)
 
 

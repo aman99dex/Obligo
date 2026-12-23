@@ -20,6 +20,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from obligo.core.evaluator import Finding
+from obligo.core.license_normalize import normalize
 from obligo.core.severity import SEVERITY_ORDER
 from obligo.errors import ObligoError
 
@@ -117,7 +118,8 @@ def apply_waivers(
     for finding in findings:
         kept_packages = list(finding.affected_packages)
         for waiver in active:
-            if waiver.rule_id != finding.rule_id:
+            # normalize(): "BSL-1.1", our name for BUSL-1.1 before 0.6, still works.
+            if finding.rule_id not in (waiver.rule_id, normalize(waiver.rule_id)):
                 continue
             covered = [
                 pkg

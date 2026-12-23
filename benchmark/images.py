@@ -96,7 +96,7 @@ def main():
         }
         found = sorted({licences(c) for c in bom["components"] if is_product(c["name"], name)})
         critical = any(
-            f["severity"] == "critical" and name in f["affected_packages"]
+            f["severity"] == "critical" and any(is_product(p, name) for p in f["affected_packages"])
             for f in report["findings"]
         )
         right = len(found) == 1 and same(found[0], label)

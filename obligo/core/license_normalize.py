@@ -98,11 +98,11 @@ _ALIASES = {
     "sustainable use license": "SUL-1.0",
     "sul-1.0": "SUL-1.0",
     "sul": "SUL-1.0",
-    "business source license": "BSL-1.1",
-    "business source license 1.1": "BSL-1.1",
-    "bsl-1.1": "BSL-1.1",
-    "bsl": "BSL-1.1",
-    "busl-1.1": "BSL-1.1",
+    "business source license": "BUSL-1.1",
+    "business source license 1.1": "BUSL-1.1",
+    "bsl-1.1": "BUSL-1.1",
+    "bsl": "BUSL-1.1",
+    "busl-1.1": "BUSL-1.1",
     "sspl-1.0": "SSPL-1.0",
     "server side public license": "SSPL-1.0",
     "server side public license, v 1": "SSPL-1.0",
@@ -173,7 +173,7 @@ _ALIASES = {
     "x11 license": "MIT",
     # Boost Software License — the exact SPDX id "BSL-1.0" is Boost (safe),
     # while the bare "bsl" abbreviation stays mapped to Business Source
-    # (the riskier reading; misreading Boost as BSL-1.1 over-flags, whereas
+    # (the riskier reading; misreading Boost as BUSL-1.1 over-flags, whereas
     # misreading Business Source as Boost silently passes a commercial
     # restriction).
     "bsl-1.0": "BSL-1.0",
