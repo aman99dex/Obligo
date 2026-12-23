@@ -242,6 +242,8 @@ _ALIASES = {
     "cockroachdb software license": "CockroachDB-Software-License",
     "functional source license": "FSL-1.1-ALv2",
     "fsl-1.1-apache-2.0": "FSL-1.1-ALv2",
+    "fsl-1.0-apache-2.0": "FSL-1.0-ALv2",
+    "fsl-1.0-alv2": "FSL-1.0-ALv2",
 }
 
 # Every canonical id must also resolve to itself, so that
@@ -352,7 +354,11 @@ _FAMILIES = [
 
 
 def _squash(text: str) -> str:
+    """ "" when the text has letters the comparison would drop: "MIT(non-commercial)"
+    in Chinese is not MIT."""
     text = text.lower()
+    if any(ord(char) > 127 and char.isalnum() for char in text):
+        return ""
     for pattern, short in _FAMILIES:
         text = pattern.sub(short, text)
     words: list[str] = []
@@ -556,8 +562,11 @@ def normalize(raw: str | None) -> str:
     if UNRECOGNIZED_LICENSE in ids:
         # Free-text dual licensing, e.g. PyMuPDF's "Dual Licensed - GNU AFFERO
         # GPL 3.0 or Artifex Commercial License": the commercial half never
-        # resolves, and missing the AGPL half would be a false negative.
-        if "affero" in cleaned or "agpl" in cleaned:
+        # resolves, and missing the AGPL half would be a false negative. Only
+        # when that is all there is: "MIT OR AGPL-3.0 OR X" still offers MIT.
+        if ("affero" in cleaned or "agpl" in cleaned) and ids <= {
+            UNRECOGNIZED_LICENSE, "AGPL-3.0"
+        }:  # fmt: skip
             return "AGPL-3.0"
         if len(ids) == 1:
             return UNRECOGNIZED_LICENSE

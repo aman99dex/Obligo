@@ -1,6 +1,6 @@
 import pytest
 
-from obligo.core.license_normalize import normalize
+from obligo.core.license_normalize import UNRECOGNIZED_LICENSE, normalize
 
 
 @pytest.mark.parametrize(
@@ -137,3 +137,14 @@ def test_normalize_dual_license_agpl_text_is_flagged_not_missed(raw):
 )
 def test_normalize_expanded_rules_db_aliases(raw, expected):
     assert normalize(raw) == expected
+
+
+def test_unknown_alternative_does_not_hide_the_permissive_one():
+    assert set(normalize("MIT OR AGPL-3.0 OR LicenseRef-X").split(" OR ")) == {
+        "MIT", "AGPL-3.0", UNRECOGNIZED_LICENSE
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize("text", ["MIT（非商用）", "MIT 仅限非商业使用"])
+def test_conditions_in_another_script_are_not_dropped(text):
+    assert normalize(text) == UNRECOGNIZED_LICENSE
