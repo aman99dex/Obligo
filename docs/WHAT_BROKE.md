@@ -140,3 +140,20 @@ it, `scan k8s` dropped the warnings of each image, and a cluster with no pods pa
 
 **A package name could move the cursor or issue a GitHub Actions command** (`::stop-commands::`). Escaping
 the markup of the output library, described above, does not cover this.
+
+### And by a check of those fixes
+
+**A scanned project could make Windows log in to someone else's server.** `-r //host/share/x` was refused
+for being outside the directory, but only after `Path.resolve()` had asked the server about it, which sends
+the user's NTLM credentials. Maven's `<relativePath>`, a policy's `rules_dir` and symlinks did the same.
+*Why missed:* the test asserted that the file was not read, not that nobody had asked for it. The new test
+records every path handed to the operating system.
+
+**MIT with a rider in Chinese was still MIT.** The comparison dropped every letter outside a-z before
+hashing. *Why missed:* the test for riders only had English ones.
+
+**The exact comparison was too exact**, and refused 12 of 104 real npm licence files for a heading or for
+"copyright owner" in place of "copyright holder". Now 3 are refused, 2 of them because they contain more text.
+
+**No BUSL pre-release ever converted**, so CockroachDB 22.1.0-beta.1 stayed restricted while 22.1.0 was
+Apache-2.0. Pre-releases now carry the change date from their own licence file.

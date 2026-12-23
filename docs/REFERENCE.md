@@ -54,6 +54,17 @@ Obligo **cannot tell** when that is written only in your home directory or in en
 nor for Maven and Gradle, `go.mod` without `GOPRIVATE`, images, and SBOMs without a `repository_url`.
 There a private name is looked up like any other. Use `--offline` if that matters.
 
+`requirements.txt` does not say which index a package came from, and pip asks all of them. So one
+private index in any requirements file or pip setting next to it makes every pip package there unknown.
+Two cases are narrower: well-known public mirrors count as public, and for `--find-links` to a directory
+in the checkout only the packages in that directory are held back. If your own server only mirrors
+public packages, say so: `OBLIGO_PUBLIC_HOSTS=pypi.example.com,npm.example.com`. A lockfile that records
+the source of each package (`uv.lock`, `poetry.lock`) avoids the question.
+
+Nothing outside the scanned directory is read on the project's behalf. Absolute paths, network shares and
+links that lead out are refused by their spelling, before the system is asked about them. Name a file
+with `--policy` or `--context` if it, or a policy's `rules_dir`, is meant to be elsewhere.
+
 `syft` is needed for `scan docker`, `kubectl` for `scan k8s`, `scancode` for `--deep`.
 `pip install 'obligo[ssh]'` is needed for `scan ssh`.
 
@@ -130,4 +141,4 @@ or commit: it installs the code at that ref, not the latest release. There is al
 ## Environment variables
 
 `OBLIGO_REGISTRY_TIMEOUT` (10 s), `OBLIGO_REGISTRY_WORKERS` (24), `OBLIGO_SYFT_TIMEOUT` (600 s),
-`OBLIGO_SCANCODE_TIMEOUT` (1800 s).
+`OBLIGO_SCANCODE_TIMEOUT` (1800 s), `OBLIGO_PUBLIC_HOSTS` (see [What is read](#what-is-read)).

@@ -45,6 +45,9 @@ Fixed
 - SARIF results have locations. SARIF and CycloneDX output validates against the official schemas.
 - Names the project marks as private (workspace, git, private index) are no longer sent to public
   registries. [What cannot be told](docs/REFERENCE.md#what-is-read) is listed.
+- Paths in a scanned project (requirements, POM parents, links, `rules_dir` of a policy found there) cannot
+  lead out of it, and network shares are never contacted.
+- `OBLIGO_PUBLIC_HOSTS` declares an internal mirror to be public.
 - A licence text is recognised only if nothing was added to it.
 - Control characters and `::commands::` in package names do not reach the terminal or CI.
 - The GitHub Action installs the code at the ref it is pinned to, instead of the latest release.
