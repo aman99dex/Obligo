@@ -56,10 +56,10 @@ class Context(BaseModel):
 
 def load_context(path: Path) -> Context:
     try:
-        raw = yaml.safe_load(path.read_text())
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
         raise ObligoError(f"Context file not found: {path}") from exc
-    except yaml.YAMLError as exc:
+    except (yaml.YAMLError, UnicodeDecodeError) as exc:
         raise ObligoError(f"Could not parse {path} as YAML: {exc}") from exc
 
     if raw is None:
@@ -72,6 +72,4 @@ def load_context(path: Path) -> Context:
         for err in exc.errors():
             field = ".".join(str(p) for p in err["loc"]) or "<root>"
             messages.append(f"  - {field}: {err['msg']}")
-        raise ObligoError(
-            f"Invalid context file {path}:\n" + "\n".join(messages)
-        ) from exc
+        raise ObligoError(f"Invalid context file {path}:\n" + "\n".join(messages)) from exc

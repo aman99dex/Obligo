@@ -25,8 +25,12 @@ def _sbom(*packages: Package) -> SBOM:
 
 def _pkg(name="n8n", license_id="SUL-1.0"):
     return Package(
-        name=name, version="1.0.0", raw_license=license_id, license_id=license_id,
-        ecosystem="npm", source="test",
+        name=name,
+        version="1.0.0",
+        raw_license=license_id,
+        license_id=license_id,
+        ecosystem="npm",
+        source="test",
     )
 
 
@@ -58,9 +62,14 @@ def test_record_scan_same_context_reuses_context_row(tmp_path):
 def test_record_scan_tolerates_unexpected_severity(tmp_path):
     # A future severity value must not KeyError the counts.
     finding = Finding.model_construct(
-        license_id="X", severity="catastrophic", message="m",
-        affected_packages=["p"], rule_id="X", eligible_tiers=[],
-        remediation=None, declared_licenses=[],
+        license_id="X",
+        severity="catastrophic",
+        message="m",
+        affected_packages=["p"],
+        rule_id="X",
+        eligible_tiers=[],
+        remediation=None,
+        declared_licenses=[],
     )
     run_id = record_scan(_sbom(), make_context(), [finding], db_path=tmp_path / "db.sqlite")
     assert run_id
@@ -123,7 +132,17 @@ def test_remote_system_packages_parses_dpkg_output():
         ("bash", "5.1-2ubuntu1"),
         ("coreutils", "8.32-4.1ubuntu1"),
     ]
-    assert all(p.ecosystem == "os" and p.license_id == "NO-LICENSE-FOUND" for p in packages)
+    # dpkg records no licence; that is unknown, not "all rights reserved".
+    assert all(p.ecosystem == "os" and p.license_id == "UNRECOGNIZED-LICENSE" for p in packages)
+
+
+def test_remote_rpm_packages_carry_their_licence():
+    from obligo.scanner.remote import _system_packages
+
+    client = _FakeSSHClient({"rpm -qa": "bash 5.1.8 GPLv3+\nzlib 1.2.11 zlib and Boost\n"})
+    packages = _system_packages(client)
+    assert packages[0].license_id == "GPL-3.0"
+    assert packages[1].raw_license == "zlib and Boost"
 
 
 def test_remote_package_json_discovery_quotes_paths():
@@ -133,14 +152,18 @@ def test_remote_package_json_discovery_quotes_paths():
     # only answers a correctly shlex-quoted cat, so a naive f-string quote
     # would get no output (and historically would have injected a command).
     evil_path = "/opt/app's/package.json"
-    manifest = json.dumps({"name": "app", "version": "1.0.0", "license": "MIT", "dependencies": {"lodash": "^4.0.0"}})
+    manifest = json.dumps(
+        {"name": "app", "version": "1.0.0", "license": "MIT", "dependencies": {"lodash": "^4.0.0"}}
+    )
     client = _FakeSSHClient(
         {
             "find /home": evil_path + "\n",
-            'cat \'/opt/app\'"\'"\'s/package.json\'': manifest,
+            "cat '/opt/app'\"'\"'s/package.json'": manifest,
         }
     )
-    packages = _remote_package_json_files(client)
+    warnings = []
+    packages = _remote_package_json_files(client, warnings)
+    assert warnings == []
     names = {p.name for p in packages}
     assert names == {"app", "lodash"}
 

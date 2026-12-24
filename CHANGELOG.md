@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.6.0
+
+**Results will differ from 0.5.** Several rules were wrong; see
+[docs/WHAT_BROKE.md](docs/WHAT_BROKE.md) for each bug and its cause.
+
+Added
+
+- Java: `pom.xml` (parents, properties, `dependencyManagement`, BOMs, transitive dependencies) and
+  `gradle.lockfile`.
+- `obligo scan sbom FILE` for CycloneDX and SPDX JSON.
+- Licence by release for 17 relicensed products, read from their git tags, with BSL and FSL change
+  dates. Pre-releases are answered from their own tag.
+- pnpm multi-document, Yarn Berry, `Pipfile.lock`, `pdm.lock`, `go.mod`, NuGet lock and assets files.
+- Development dependencies are judged as internal use, also for Yarn, Cargo and Bundler.
+- npm and NuGet packages without usable licence metadata: the licence file inside the package is read.
+- Requirements files: `-r` and `-c` are followed inside the scanned directory, UTF-16 is read, and git and
+  URL requirements are listed as unknown. Every line a parser does not understand is a warning.
+- F# and Visual Basic projects, `Directory.Build.props`, `GlobalPackageReference`.
+- `--exclude`. Rules for RSALv2, Elastic-1.0, CockroachDB, FSL and 157 permissive licences.
+- An accuracy benchmark with hand-assigned labels (`benchmark/`).
+
+Changed
+
+- Package managers and licence tools are never run. Lockfiles are read as text. The seven external
+  licence tools are no longer used.
+- A GPL or AGPL **library** in a distributed proprietary product is critical, unmodified or not. The
+  same licence on an OS package stays a warning. GPL with the Classpath or a linking exception is info.
+- SSPL is critical only when you offer the product itself as a service. AGPL on an unmodified
+  standalone server is no longer critical. Commons Clause is a warning unless you sell the software
+  as a service.
+- The terminal report is a list instead of a table, and `--output` works for it.
+- The Business Source License has its SPDX id, `BUSL-1.1`, instead of `BSL-1.1`. Waivers with the old
+  id still work.
+- For `A OR B`, the milder side is assumed to be chosen and the other is reported as info.
+- Missing metadata in images is `unknown`, not "no licence".
+- Go modules inside a published program (AGPL code in the Grafana binary) are no longer treated as
+  libraries of your product.
+- Registry answers are cached for 90 days and failures never. Old caches are discarded.
+
+Fixed
+
+- Crashes on Windows, on malformed manifests and on multi-document pnpm lockfiles.
+- SARIF results have locations. SARIF and CycloneDX output validates against the official schemas.
+- Names the project marks as private (workspace, git, private index) are no longer sent to public
+  registries. [What cannot be told](docs/REFERENCE.md#what-is-read) is listed.
+- Paths in a scanned project (requirements, POM parents, links, `rules_dir` of a policy found there) cannot
+  lead out of it, and network shares are never contacted.
+- `OBLIGO_PUBLIC_HOSTS` declares an internal mirror to be public.
+- A licence text is recognised only if nothing was added to it.
+- Control characters and `::commands::` in package names do not reach the terminal or CI.
+- The GitHub Action installs the code at the ref it is pinned to, instead of the latest release.
+- Shell injection through inputs of the GitHub Action.
+
 ## 0.5.1 — Linux permission fix
 
 **Fixed: unreadable scan roots crashed with a raw `PermissionError` on

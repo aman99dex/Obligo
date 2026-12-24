@@ -169,3 +169,10 @@ def test_policy_default_is_valid_model():
     p = Policy()
     assert p.fail_on == "critical"
     assert p.rules_dir is None
+
+
+def test_waiver_written_for_the_old_bsl_id_still_applies():
+    finding = _finding().model_copy(update={"rule_id": "BUSL-1.1"})
+    waiver = Waiver(rule_id="BSL-1.1", reason="agreement with the vendor")
+    remaining, waived, _ = apply_waivers([finding], [waiver])
+    assert remaining == [] and len(waived) == 1

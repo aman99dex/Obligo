@@ -27,10 +27,11 @@ try:
 except ImportError:  # pragma: no cover - exercised only on [ssh]-less installs
     paramiko = None  # type: ignore[assignment]
 
-from obligo.core.license_normalize import normalize
+from obligo.core.license_normalize import UNRECOGNIZED_LICENSE, normalize
 from obligo.core.sbom import SBOM, Package
 from obligo.errors import ObligoError
 from obligo.scanner.docker_image import scan_docker_image
+from obligo.scanner.registry import npm_license_field
 
 logger = logging.getLogger(__name__)
 
@@ -130,9 +131,7 @@ def _connect(endpoint: SSHEndpoint) -> paramiko.SSHClient:
             f"SSH error connecting to {endpoint.host}:{endpoint.port} — {exc}"
         ) from exc
     except (TimeoutError, OSError) as exc:
-        raise ObligoError(
-            f"Could not reach {endpoint.host}:{endpoint.port} — {exc}"
-        ) from exc
+        raise ObligoError(f"Could not reach {endpoint.host}:{endpoint.port} — {exc}") from exc
     return client
 
 
@@ -144,9 +143,7 @@ def _connect_via_bastion(bastion: SSHEndpoint, target: SSHEndpoint) -> paramiko.
 
     try:
         transport = bastion_client.get_transport()
-        sock = transport.open_channel(
-            "direct-tcpip", (target.host, target.port), ("127.0.0.1", 0)
-        )
+        sock = transport.open_channel("direct-tcpip", (target.host, target.port), ("127.0.0.1", 0))
     except Exception as exc:
         raise ObligoError(
             f"Connected to bastion at {bastion.host}, but could not reach "
@@ -229,6 +226,10 @@ def _docker_images(client: paramiko.SSHClient, username: str) -> list[str]:
             "has Docker access) and re-scan."
         )
 
+    if stderr.strip() and not stdout.strip():
+        raise DockerSkipped(
+            f"Docker containers were NOT inspected, `docker ps` failed: {stderr.strip()[:200]}"
+        )
     if not stdout.strip():
         return []
 
@@ -240,11 +241,8 @@ def _docker_images(client: paramiko.SSHClient, username: str) -> list[str]:
 
 
 def _system_packages(client: paramiko.SSHClient) -> list[Package]:
-    # dpkg -l / rpm -qa / a bare package.json dependency list give no license
-    # info at all, unlike the manifest-based scanners — normalize(None)
-    # rather than hardcoding a literal "unknown" string keeps this on the
-    # same NO-LICENSE-FOUND path (with its context-driven severity) as every
-    # other "we have zero license info" case in the codebase.
+    # dpkg records no licence. That is unknown, not "the author declared
+    # none": reporting Debian's bash as all-rights-reserved would be wrong.
     deb_output = _run(client, "dpkg -l --no-pager 2>/dev/null | awk '$1==\"ii\"{print $2, $3}'")
     packages = []
     if deb_output.strip():
@@ -257,24 +255,24 @@ def _system_packages(client: paramiko.SSHClient) -> list[Package]:
                         name=name,
                         version=version,
                         raw_license=None,
-                        license_id=normalize(None),
+                        license_id=UNRECOGNIZED_LICENSE,
                         ecosystem="os",
                         source="dpkg",
                     )
                 )
         return packages
 
-    rpm_output = _run(client, "rpm -qa --qf '%{NAME} %{VERSION}\\n' 2>/dev/null")
+    rpm_output = _run(client, "rpm -qa --qf '%{NAME} %{VERSION} %{LICENSE}\\n' 2>/dev/null")
     for line in rpm_output.splitlines():
-        parts = line.split(maxsplit=1)
-        if len(parts) == 2:
-            name, version = parts
+        parts = line.split(maxsplit=2)
+        if len(parts) == 3:
+            name, version, raw_license = parts
             packages.append(
                 Package(
                     name=name,
                     version=version,
-                    raw_license=None,
-                    license_id=normalize(None),
+                    raw_license=raw_license,
+                    license_id=normalize(raw_license),
                     ecosystem="os",
                     source="rpm",
                 )
@@ -282,33 +280,37 @@ def _system_packages(client: paramiko.SSHClient) -> list[Package]:
     return packages
 
 
-def _remote_package_json_files(client: paramiko.SSHClient) -> list[Package]:
+_MAX_MANIFESTS = 20
+
+
+def _remote_package_json_files(client: paramiko.SSHClient, warnings: list[str]) -> list[Package]:
     find_output = _run(
         client,
         "find /home /opt /srv /var/www -name package.json -not -path '*/node_modules/*' "
-        "2>/dev/null | head -20",
+        f"2>/dev/null | head -{_MAX_MANIFESTS + 1}",
     )
     packages = []
-    for path in [p.strip() for p in find_output.splitlines() if p.strip()]:
+    paths = [p.strip() for p in find_output.splitlines() if p.strip()]
+    if len(paths) > _MAX_MANIFESTS:
+        warnings.append(f"More than {_MAX_MANIFESTS} package.json files, the rest was NOT scanned")
+    for path in paths[:_MAX_MANIFESTS]:
         # shlex.quote, not naive f-string quoting: a filename on a
         # compromised/untrusted remote host containing a single quote would
         # otherwise inject a command into this SSH shell.
         content = _run(client, f"cat {shlex.quote(path)} 2>/dev/null")
         try:
             data = json.loads(content)
-        except json.JSONDecodeError:
+            deps = {**(data.get("dependencies") or {}), **(data.get("devDependencies") or {})}
+        except (ValueError, AttributeError, TypeError, RecursionError):
+            warnings.append(f"{path} could not be read, its dependencies were NOT scanned")
             continue
 
-        deps = {}
-        deps.update(data.get("dependencies", {}))
-        deps.update(data.get("devDependencies", {}))
-
-        own_license = data.get("license")
+        own_license = npm_license_field(data)
         if data.get("name"):
             packages.append(
                 Package(
-                    name=data["name"],
-                    version=data.get("version"),
+                    name=str(data["name"]),
+                    version=str(data["version"]) if data.get("version") else None,
                     raw_license=own_license,
                     license_id=normalize(own_license),
                     ecosystem="npm",
@@ -321,7 +323,7 @@ def _remote_package_json_files(client: paramiko.SSHClient) -> list[Package]:
                     name=dep_name,
                     version=str(dep_version),
                     raw_license=None,
-                    license_id=normalize(None),
+                    license_id=UNRECOGNIZED_LICENSE,
                     ecosystem="npm",
                     source=path,
                 )
@@ -374,7 +376,9 @@ def scan_ssh(
         logger.info("Connected to %s (%s)", scan_target, os_name)
 
         packages: list[Package] = list(_system_packages(client))
-        packages.extend(_remote_package_json_files(client))
+        if not packages:
+            warnings.append(f"{scan_target}: neither dpkg nor rpm listed any system package")
+        packages.extend(_remote_package_json_files(client, warnings))
 
         try:
             image_refs = _docker_images(client, username)
@@ -399,6 +403,7 @@ def scan_ssh(
                 )
                 continue
             packages.extend(docker_sbom.packages)
+            warnings += [f"{image_ref}: {warning}" for warning in docker_sbom.warnings]
     finally:
         client.close()
 

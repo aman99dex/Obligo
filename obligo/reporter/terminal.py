@@ -1,13 +1,15 @@
-"""Renders findings to a Rich terminal table (`render_terminal`, the CLI's
+"""Prints findings to the terminal (`render_terminal`, the CLI's
 default output) or a JSON payload (`render_json`, for `--format json`/CI
 pipelines). Both share the exit-code convention: 1 if any finding at or
 above the policy's fail_on threshold exists (default: critical), 0
 otherwise."""
 
 import json
+import unicodedata
 
 from rich.console import Console
-from rich.table import Table
+from rich.markup import escape
+from rich.padding import Padding
 
 from obligo.core.evaluator import Finding
 from obligo.core.severity import SEVERITY_LABEL, SEVERITY_ORDER, SEVERITY_STYLE
@@ -19,8 +21,10 @@ def render_json(
     findings: list[Finding],
     warnings: list[str] | None = None,
     waived: list[WaivedFinding] | None = None,
+    packages_scanned: int = 0,
 ) -> str:
     payload = {
+        "packages_scanned": packages_scanned,
         "findings": [f.model_dump() for f in findings],
         "warnings": warnings or [],
         # Waived findings stay in the payload — a suppression must be
@@ -31,6 +35,49 @@ def render_json(
     return json.dumps(payload, indent=2)
 
 
+def clean(text: object) -> str:
+    """Text from outside, safe to print. Package names and error
+    messages come from the scanned project. Control and direction characters
+    could rewrite the screen, and "::error::" or "##[" at the start of a
+    line is a command to GitHub Actions."""
+    printable = "".join(
+        " " if c in "\n\r\t" else "\N{REPLACEMENT CHARACTER}" if unicodedata.category(c) in _CONTROL
+        else c
+        for c in str(text)
+    )  # fmt: skip
+    return printable.replace("::", ": :").replace("##[", "## [")
+
+
+def plain(text: object) -> str:
+    """clean(), for a string in which Rich would read "[bold]" as markup."""
+    return escape(clean(text))
+
+
+_CONTROL = {"Cc", "Cf", "Cs", "Zl", "Zp"}
+_MAX_NAMES = 12  # the JSON and HTML reports have them all
+
+
+def _print_finding(console: Console, finding: Finding) -> None:
+    names = finding.affected_packages
+    shown = ", ".join(names[:_MAX_NAMES])
+    if len(names) > _MAX_NAMES:
+        shown += f" and {len(names) - _MAX_NAMES} more"
+    style = SEVERITY_STYLE[finding.severity]
+    # Escaped: names come from the scanned project, and Rich would read
+    # "[link=...]" in one as markup.
+    console.print(
+        f"[{style}]{SEVERITY_LABEL[finding.severity]}[/{style}]  "
+        f"[bold]{plain(finding.license_id)}[/bold]  {plain(shown)}"
+    )
+    lines = [plain(" ".join(finding.message.split()))]
+    lines += [f"[dim]{plain(source)}[/dim]" for source in finding.evidence]
+    if finding.eligible_tiers:
+        lines.append(f"Eligible tiers: {', '.join(finding.eligible_tiers)}")
+    if finding.remediation:
+        lines.append(f"[bold]Fix:[/bold] {plain(' '.join(finding.remediation.split()))}")
+    console.print(Padding("\n".join(lines), (0, 0, 1, 4), expand=False))
+
+
 def render_terminal(
     findings: list[Finding],
     scan_target: str,
@@ -38,6 +85,7 @@ def render_terminal(
     console: Console | None = None,
     fail_on: FailOn = "critical",
     waived: list[WaivedFinding] | None = None,
+    packages_scanned: int = 0,
 ) -> int:
     console = console or Console()
     critical = [f for f in findings if f.severity == "critical"]
@@ -46,39 +94,25 @@ def render_terminal(
     unknown = [f for f in findings if f.severity == "unknown"]
 
     if not quiet:
-        console.print(f"\n[bold]Obligo[/bold] — scan target: [cyan]{scan_target}[/cyan]\n")
+        console.print(f"\n[bold]Obligo[/bold] — scan target: [cyan]{plain(scan_target)}[/cyan]\n")
 
         if findings:
-            table = Table(show_lines=True)
-            table.add_column("Severity")
-            table.add_column("License")
-            table.add_column("Affected Packages")
-            table.add_column("Message")
-
             for finding in sorted(findings, key=lambda f: SEVERITY_ORDER[f.severity]):
-                style = SEVERITY_STYLE[finding.severity]
-                label = SEVERITY_LABEL[finding.severity]
-                packages = ", ".join(finding.affected_packages)
-                message = finding.message.strip()
-                if finding.eligible_tiers:
-                    message += f"\n[dim]Eligible tiers: {', '.join(finding.eligible_tiers)}[/dim]"
-                if finding.remediation:
-                    message += f"\n[dim]Remediation: {finding.remediation.strip()}[/dim]"
-                table.add_row(f"[{style}]{label}[/{style}]", finding.license_id, packages, message)
-
-            console.print(table)
+                _print_finding(console, finding)
+        elif packages_scanned:
+            console.print("[bold green]No findings.[/bold green]")
         else:
-            console.print("[bold green]No findings — all packages are safe or unknown-clean.[/bold green]")
+            console.print("[bold yellow]No packages found, so nothing was checked.[/bold yellow]")
 
         for w in waived or []:
             expiry = f", expires {w.expires}" if w.expires else ""
             console.print(
-                f"[dim]WAIVED {w.severity.upper()} {w.rule_id} for "
-                f"{', '.join(w.packages)} — {w.reason}{expiry}[/dim]"
+                f"[dim]WAIVED {w.severity.upper()} {plain(w.rule_id)} for "
+                f"{plain(', '.join(w.packages))} — {plain(w.reason)}{expiry}[/dim]"
             )
 
     summary = (
-        f"{len(critical)} critical, {len(warning)} warning, "
+        f"{packages_scanned} packages: {len(critical)} critical, {len(warning)} warning, "
         f"{len(info)} info, {len(unknown)} unknown"
     )
     if waived:

@@ -1,7 +1,9 @@
 - id: SUL-1.0
   name: "Sustainable Use License 1.0 (n8n)"
   risk_tier: commercial
-  package_patterns: ["n8n", "n8n-*"]
+  # The packages n8n itself publishes. Not "n8n-*": community nodes are
+  # called n8n-nodes-<something> and are mostly MIT.
+  package_patterns: ["n8n", "n8n-core", "n8n-workflow", "n8n-nodes-base", "n8n-editor-ui"]
   violations:
     - condition:
         deployment_model: [distributed, embedded]
@@ -45,16 +47,12 @@
       message: "Internal use only — permitted under SUL-1.0 without restriction."
   references: ["https://docs.n8n.io/sustainable-use-license/"]
 
-- id: BSL-1.1
-  name: "Business Source License 1.1 (HashiCorp)"
+- id: BUSL-1.1
+  name: "Business Source License 1.1"
   risk_tier: commercial
-  # Bare names cover npm/pip-reported packages; the "*/hashicorp/<name>"
-  # forms cover Go module paths as reported by syft (e.g.
-  # "github.com/hashicorp/terraform"), including its own internal
-  # subpackages ("github.com/hashicorp/terraform/internal/..."). Deliberately
-  # NOT "*terraform*" — that would also match sibling packages like
-  # "hashicorp/terraform-plugin-go", which ship under a separate MPL-2.0
-  # license, not BSL-1.1.
+  # Fallback for releases license_history.yaml cannot place. Whole module
+  # paths only: consul/api, consul/sdk, vault/api, vault/sdk and nomad/api are
+  # separate MPL-2.0 modules in the same repositories.
   package_patterns:
     - "terraform"
     - "vault"
@@ -62,29 +60,15 @@
     - "nomad"
     - "packer"
     - "*/hashicorp/terraform"
-    - "*/hashicorp/terraform/*"
     - "*/hashicorp/vault"
-    - "*/hashicorp/vault/*"
     - "*/hashicorp/consul"
-    - "*/hashicorp/consul/*"
     - "*/hashicorp/nomad"
-    - "*/hashicorp/nomad/*"
     - "*/hashicorp/packer"
-    - "*/hashicorp/packer/*"
-  # "*/hashicorp/consul/*" is needed to catch consul's own internal
-  # subpackages, but the same glob also catches consul/api — a standalone
-  # client library shipped from the same repo under MPL-2.0, not BSL-1.1.
-  # Confirmed sweeping grafana/grafana, prometheus/prometheus,
-  # influxdata/influxdb, and traefik/traefik into a false BSL-1.1 finding in
-  # real corpus testing (they all import consul/api for service discovery).
-  package_exclude_patterns:
-    - "*/hashicorp/consul/api"
-    - "*/hashicorp/consul/api/*"
   # Bare names like "consul"/"vault" collide with same-named client
-  # libraries on npm/pip (npm's `consul` is an MIT client, not the BSL-1.1
+  # libraries on npm/pip (npm's `consul` is an MIT client, not the BUSL-1.1
   # server). Name matching only applies where the actual HashiCorp products
   # show up: Go module paths, OS/binary packages, and docker artifacts.
-  # A package on any ecosystem that *declares* BSL-1.1 still matches by
+  # A package on any ecosystem that *declares* BUSL-1.1 still matches by
   # license id regardless of this scoping.
   ecosystems: [go, os, docker]
   violations:
@@ -92,12 +76,30 @@
         you_compete_with_vendor: true
       severity: critical
       message: >
-        BSL-1.1 prohibits offering a competing product or service built on
+        BUSL-1.1 prohibits offering a competing product or service built on
         this software. Your company competes with the vendor in the same
         market.
       remediation: >
         Purchase a commercial license from the vendor, or migrate to the
         post-fork open-source alternative (e.g. OpenTofu for Terraform).
+    - condition:
+        you_offer_as_managed_service: true
+      severity: warning
+      message: >
+        BUSL-1.1 allows production use only within the vendor's Additional
+        Use Grant, and the grants commonly exclude offering the software to
+        third parties as a hosted service (CockroachDB, HashiCorp).
+      remediation: >
+        Read the Additional Use Grant in the LICENSE file of the exact
+        version you run, or purchase a commercial license.
+    - condition: {}
+      severity: info
+      message: >
+        BUSL-1.1 is not an open source license. Production use is limited to
+        the Additional Use Grant, which differs per vendor and version.
+      remediation: >
+        Read the Additional Use Grant in the LICENSE file of the exact
+        version you run.
   references: ["https://mariadb.com/bsl11/"]
 
 - id: SSPL-1.0
@@ -107,27 +109,32 @@
   # relicensed to Elastic License 2.0 shortly after — see the Elastic-2.0
   # rule below. Keeping it here too would fire two conflicting critical
   # findings for the same real-world image.
-  package_patterns: ["mongodb", "mongo"]
+  package_patterns: ["mongodb", "mongo", "mongodb-org-server", "mongodb-org-mongos"]
   # npm's `mongodb` (the Node driver) and pip's `pymongo` are Apache-2.0
   # client libraries — only the server binary/OS package is SSPL. Declared
   # SSPL-1.0 license strings still match by id on any ecosystem.
   ecosystems: [os, docker]
   violations:
+    # Only this. A SaaS product that merely stores its data in MongoDB is not
+    # "making the functionality of the Program available to third parties as a
+    # service"; MongoDB's own FAQ says there is "no copyleft condition for
+    # other SaaS applications that use MongoDB as a database".
     - condition:
-        deployment_model: saas
-        users_interact_over_network: true
+        you_offer_as_managed_service: true
         source_is_proprietary: true
       severity: critical
       message: >
-        SSPL-1.0 requires you to open-source your entire service stack
-        (management software, UI, APIs, monitoring, hosting software) if you
-        offer this software as a network service. Your source stays
-        proprietary.
+        SSPL-1.0 §13 requires you to publish the source of your entire
+        service stack (management software, UI, APIs, monitoring, hosting
+        software) when you offer this software's functionality to third
+        parties as a service. Your source stays proprietary.
       remediation: >
         Open-source your full service stack under SSPL-1.0, purchase a
-        commercial license, or migrate to a non-SSPL alternative (e.g.
-        OpenSearch for Elasticsearch).
-  references: ["https://www.mongodb.com/licensing/server-side-public-license"]
+        commercial license, or stop offering the software itself as a
+        service.
+  references:
+    - "https://www.mongodb.com/legal/licensing/server-side-public-license"
+    - "https://www.mongodb.com/legal/licensing/server-side-public-license/faq"
 
 - id: RSALv2-OR-SSPLv1
   name: "Redis Source Available License v2 / Server Side Public License v1 (Redis 7.4+)"
@@ -161,11 +168,24 @@
   violations:
     - condition:
         customers_pay: true
+        you_offer_as_managed_service: true
       severity: critical
       message: >
+        Commons Clause prohibits selling a product or service whose value
+        derives entirely or substantially from this software. You sell it as
+        a managed service.
+      remediation: >
+        Purchase a commercial license from the vendor or stop offering it as
+        a service.
+    - condition:
+        customers_pay: true
+        you_offer_as_managed_service: false
+      severity: warning
+      message: >
         Commons Clause prohibits selling a product whose value derives
-        substantially from this software. Your customers pay for a product
-        built on it.
+        entirely or substantially from this software. Using it as one part of
+        a larger product is allowed. Which of the two applies to your paid
+        product is a judgement Obligo cannot make.
       remediation: >
         Purchase a commercial license from the vendor, or restructure your
         offering so the paid value is not derived from this software.
@@ -268,3 +288,91 @@
         packages have MIT-licensed re-implementations), or get legal
         sign-off.
   references: ["https://spdx.org/licenses/JSON.html"]
+
+- id: RSALv2
+  name: "Redis Source Available License 2.0"
+  risk_tier: commercial
+  package_patterns: []
+  violations:
+    - condition:
+        you_offer_as_managed_service: true
+      severity: critical
+      message: >
+        RSALv2 does not allow making the software's functionality available
+        to third parties as a service.
+      remediation: >
+        Purchase a Redis commercial license, use a BSD-licensed fork (e.g.
+        Valkey), or stay on Redis 7.2, which is still BSD-3-Clause.
+  references: ["https://redis.io/legal/rsalv2-agreement/"]
+
+- id: Elastic-1.0
+  name: "Elastic License (2018 agreement, default 6.3 to 7.10 distributions)"
+  risk_tier: commercial
+  package_patterns: []
+  violations:
+    - condition:
+        deployment_model: [distributed, embedded]
+      severity: critical
+      message: >
+        The 2018 Elastic License forbids distributing or sublicensing the
+        default distribution to any third party (section 1.2 iii). Only the
+        "-oss" artifacts of these versions are plain Apache-2.0.
+      remediation: >
+        Ship the matching "-oss" artifact, a later version under Elastic
+        License 2.0, or OpenSearch.
+    - condition:
+        you_offer_as_managed_service: true
+      severity: critical
+      message: >
+        The 2018 Elastic License forbids a SaaS offering where access to the
+        Elastic software is a primary reason customers use it (section 1.2 iv).
+      remediation: >
+        Use the "-oss" artifact, OpenSearch, or get a license from Elastic.
+  references: ["https://github.com/elastic/elasticsearch/blob/v7.10.2/licenses/ELASTIC-LICENSE.txt"]
+
+- id: CockroachDB-Software-License
+  name: "CockroachDB Software License"
+  risk_tier: commercial
+  package_patterns: []
+  violations:
+    - condition: {}
+      severity: warning
+      message: >
+        Proprietary license. Any production use needs a license key from
+        Cockroach Labs and must share telemetry with them.
+      remediation: >
+        Obtain a license key and check its limits against your deployment.
+  references: ["https://github.com/cockroachdb/cockroach/blob/v24.3.0/LICENSE"]
+
+- id: FSL-1.0-ALv2
+  name: "Functional Source License 1.0, Apache 2.0 Change License"
+  risk_tier: commercial
+  package_patterns: []
+  violations:
+    - condition:
+        you_compete_with_vendor: true
+      severity: critical
+      message: >
+        FSL-1.0 forbids a Competing Use: offering the software in a
+        commercial product or service that competes with the vendor's.
+      remediation: >
+        Purchase a commercial license, or use a release older than two
+        years: each release becomes Apache-2.0 on its second anniversary.
+  references: ["https://github.com/getsentry/sentry/blob/23.11.1/LICENSE.md"]
+
+- id: FSL-1.1-ALv2
+  name: "Functional Source License 1.1, Apache 2.0 Future License"
+  risk_tier: commercial
+  package_patterns: []
+  violations:
+    - condition:
+        you_compete_with_vendor: true
+      severity: critical
+      message: >
+        FSL-1.1 forbids a Competing Use: offering the software in a
+        commercial product that substitutes for it or for the vendor's other
+        products built on it.
+      remediation: >
+        Purchase a commercial license, or use a release older than two
+        years: each release becomes Apache-2.0 on its second anniversary.
+  references: ["https://fsl.software/"]

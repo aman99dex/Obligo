@@ -46,7 +46,9 @@ def scan_k8s(namespace: str | None = None, kubeconfig: str | None = None) -> SBO
     if kubeconfig:
         cmd += ["--kubeconfig", kubeconfig]
 
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    result = subprocess.run(
+        cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=30
+    )
     if result.returncode != 0:
         raise ObligoError(
             f"kubectl failed to list pods:\n{result.stderr.strip()}\n\n"
@@ -60,12 +62,11 @@ def scan_k8s(namespace: str | None = None, kubeconfig: str | None = None) -> SBO
         raise ObligoError(f"Could not parse kubectl output as JSON: {exc}") from exc
 
     images = _extract_images(pods_json)
-    if not images:
-        scope = f"namespace '{namespace}'" if namespace else "any namespace"
-        logger.warning("No running pods found in %s", scope)
-
     packages: list[Package] = []
     warnings: list[str] = []
+    if not images:
+        scope = f"namespace '{namespace}'" if namespace else "any namespace"
+        warnings.append(f"No running pods found in {scope}, so nothing was scanned")
     for image_ref in images:
         try:
             docker_sbom = scan_docker_image(image_ref)
@@ -78,6 +79,7 @@ def scan_k8s(namespace: str | None = None, kubeconfig: str | None = None) -> SBO
             )
             continue
         packages.extend(docker_sbom.packages)
+        warnings += [f"{image_ref}: {warning}" for warning in docker_sbom.warnings]
 
     scope = f"namespace={namespace}" if namespace else "all-namespaces"
     return SBOM(

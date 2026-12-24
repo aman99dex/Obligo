@@ -62,6 +62,9 @@ class Violation(BaseModel):
     message: str
     remediation: str | None = None
     tiers: list[Tier] = Field(default_factory=list)
+    # "library": becomes part of your own program (npm, pip, maven, ...).
+    # "standalone": an installed program your code talks to (deb, server image).
+    applies_to: Literal["any", "library", "standalone"] = "any"
 
 
 class LicenseRule(BaseModel):
@@ -72,7 +75,7 @@ class LicenseRule(BaseModel):
     # Packages matching package_patterns but ALSO matching one of these are
     # excluded from the rule — for monorepo siblings published under a
     # different license from the same repo (e.g. hashicorp/consul/api ships
-    # MPL-2.0, not consul's own BSL-1.1, but a glob broad enough to catch
+    # MPL-2.0, not consul's own BUSL-1.1, but a glob broad enough to catch
     # consul's own internal subpackages also catches it).
     package_exclude_patterns: list[str] = Field(default_factory=list)
     # Restricts package_patterns matching to these ecosystems (empty = all).
@@ -81,7 +84,7 @@ class LicenseRule(BaseModel):
     # exists because bare-name patterns ("consul", "redis", "vault") collide
     # with same-named client libraries on npm/pip that ship under permissive
     # licenses (npm's `redis` is MIT, npm's `consul` is a client, not the
-    # BSL-1.1 server).
+    # BUSL-1.1 server).
     ecosystems: list[str] = Field(default_factory=list)
     violations: list[Violation] = Field(default_factory=list)
     references: list[str] = Field(default_factory=list)
@@ -103,7 +106,7 @@ def _apply_operator(actual, op_dict: dict) -> bool:
             f"Condition operator must have exactly one key from {sorted(_OPERATORS)}, "
             f"got {op_dict!r}"
         )
-    (op, value), = op_dict.items()
+    ((op, value),) = op_dict.items()
     if op not in _OPERATORS:
         raise ObligoError(f"Unknown condition operator: {op}")
     try:
@@ -239,7 +242,7 @@ def _load_rules_dir(rules_dir: Path) -> list[LicenseRule]:
     seen_ids: set[str] = set()
 
     for yaml_path in sorted(rules_dir.glob("*.yaml")):
-        raw_entries = yaml.safe_load(yaml_path.read_text()) or []
+        raw_entries = yaml.safe_load(yaml_path.read_text(encoding="utf-8")) or []
         if not isinstance(raw_entries, list):
             raise ObligoError(
                 f"{yaml_path} must contain a top-level YAML list of rule entries, "
@@ -251,9 +254,7 @@ def _load_rules_dir(rules_dir: Path) -> list[LicenseRule]:
             except ValidationError as exc:
                 raise ObligoError(f"Invalid rule entry in {yaml_path}: {exc}") from exc
             if rule.id in seen_ids:
-                raise ObligoError(
-                    f"Duplicate license rule id '{rule.id}' found in {yaml_path}"
-                )
+                raise ObligoError(f"Duplicate license rule id '{rule.id}' found in {yaml_path}")
             seen_ids.add(rule.id)
             _validate_ecosystems(rule)
             for violation in rule.violations:
@@ -304,7 +305,7 @@ def find_rules_for_package(
     # is missing (syft reports licenses:[] for compiled binaries); license-id
     # matching exists for packages that *declare* a catalogued license under
     # any name. Historically a rule with package_patterns was unreachable by
-    # license string, so a package declaring "BSL-1.1" that wasn't named
+    # license string, so a package declaring "BUSL-1.1" that wasn't named
     # terraform/vault/etc. silently degraded to an info-level "uncatalogued"
     # finding.
     #

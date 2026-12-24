@@ -1,0 +1,10 @@
+.git
+.venv
+.github
+**/__pycache__
+.*_cache
+.hypothesis
+dist
+tests
+docs
+benchmark

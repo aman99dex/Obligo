@@ -28,14 +28,18 @@ def test_db_show_unknown_id_exits_nonzero():
 def test_scan_k8s_no_cluster_gives_clear_error(tmp_path):
     context = tmp_path / "context.yaml"
     runner.invoke(app, ["init", str(context)])
-    result = runner.invoke(app, ["scan", "k8s", "--kubeconfig", "/nonexistent/kubeconfig", "--context", str(context)])
+    result = runner.invoke(
+        app, ["scan", "k8s", "--kubeconfig", "/nonexistent/kubeconfig", "--context", str(context)]
+    )
     assert result.exit_code == 2
 
 
 def test_scan_ssh_unreachable_host_gives_clear_error(tmp_path):
     context = tmp_path / "context.yaml"
     runner.invoke(app, ["init", str(context)])
-    result = runner.invoke(app, ["scan", "ssh", "user@nonexistent.invalid.host", "--context", str(context)])
+    result = runner.invoke(
+        app, ["scan", "ssh", "user@nonexistent.invalid.host", "--context", str(context)]
+    )
     assert result.exit_code == 2
     assert "Could not reach" in result.output
 
@@ -53,17 +57,14 @@ def test_scan_ssh_rejects_bad_target_format(tmp_path):
     assert "must be in the form user@host" in result.output
 
 
-def test_scan_codebase_strict_fails_on_skipped_scanner(tmp_path, monkeypatch):
-    # --strict: an incomplete scan (pip manifest present, pip-licenses
-    # missing) must exit 2 instead of reporting "no findings — exit 0".
-    import shutil as _shutil
-
+def test_scan_codebase_strict_fails_on_incomplete_scan(tmp_path):
+    # --strict: a manifest nothing could be read for must exit 2 instead of
+    # reporting "no findings, exit 0".
     context = tmp_path / "context.yaml"
     runner.invoke(app, ["init", str(context)])
     project = tmp_path / "project"
     project.mkdir()
-    (project / "requirements.txt").write_text("requests==2.31.0\n")
-    monkeypatch.setattr(_shutil, "which", lambda name: None)
+    (project / "package.json").write_text('{"dependencies": {"left-pad": "^1"}}')
 
     result = runner.invoke(
         app, ["scan", "codebase", str(project), "--context", str(context), "--strict"]
@@ -71,9 +72,7 @@ def test_scan_codebase_strict_fails_on_skipped_scanner(tmp_path, monkeypatch):
     assert result.exit_code == 2
 
     # Without --strict the same scan stays exit 0 (warnings only).
-    result = runner.invoke(
-        app, ["scan", "codebase", str(project), "--context", str(context)]
-    )
+    result = runner.invoke(app, ["scan", "codebase", str(project), "--context", str(context)])
     assert result.exit_code == 0
 
 
@@ -94,7 +93,7 @@ def test_scan_report_survives_broken_history_db(tmp_path, monkeypatch):
 
     result = runner.invoke(app, ["scan", "codebase", str(project), "--context", str(context)])
     assert result.exit_code == 0
-    assert "No findings" in result.output
+    assert "No packages found" in result.output
 
 
 def test_scan_codebase_rejects_bad_fail_on_value(tmp_path):
@@ -135,13 +134,24 @@ def test_scan_codebase_cyclonedx_output_is_valid_shape(tmp_path, monkeypatch):
     project.mkdir()
     (project / "package.json").write_text('{"name": "x", "version": "1.0.0"}')
     (project / "package-lock.json").write_text(
-        _json.dumps({"lockfileVersion": 3, "packages": {"node_modules/@scope/lp": {"version": "1.3.0"}}})
+        _json.dumps(
+            {"lockfileVersion": 3, "packages": {"node_modules/@scope/lp": {"version": "1.3.0"}}}
+        )
     )
     monkeypatch.setattr(_shutil, "which", lambda name: None)
 
     result = runner.invoke(
         app,
-        ["scan", "codebase", str(project), "--context", str(context), "-f", "cyclonedx", "--offline"],
+        [
+            "scan",
+            "codebase",
+            str(project),
+            "--context",
+            str(context),
+            "-f",
+            "cyclonedx",
+            "--offline",
+        ],
     )
     doc = _json.loads(result.stdout)
     assert doc["bomFormat"] == "CycloneDX"
@@ -162,7 +172,9 @@ def test_scan_codebase_sarif_output_is_valid_shape(tmp_path, monkeypatch):
     project.mkdir()
     (project / "package.json").write_text('{"name": "x", "version": "1.0.0"}')
     (project / "package-lock.json").write_text(
-        _json.dumps({"lockfileVersion": 3, "packages": {"node_modules/mystery": {"version": "1.0.0"}}})
+        _json.dumps(
+            {"lockfileVersion": 3, "packages": {"node_modules/mystery": {"version": "1.0.0"}}}
+        )
     )
     monkeypatch.setattr(_shutil, "which", lambda name: None)
 
@@ -177,3 +189,15 @@ def test_scan_codebase_sarif_output_is_valid_shape(tmp_path, monkeypatch):
     # The offline-unresolved license produces an unknown-severity finding →
     # SARIF "note" result referencing the package.
     assert any(r["ruleId"] == "unknown" for r in run["results"])
+
+
+def test_terminal_report_can_be_written_to_a_file(tmp_path):
+    context = tmp_path / "context.yaml"
+    runner.invoke(app, ["init", str(context)])
+    out = tmp_path / "report.txt"
+    result = runner.invoke(
+        app, ["scan", "codebase", str(tmp_path), "-c", str(context), "-o", str(out)]
+    )
+    assert result.exit_code == 0
+    # Nothing to scan must not read like a clean result.
+    assert "No packages found" in out.read_text(encoding="utf-8")

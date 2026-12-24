@@ -1,22 +1,19 @@
-# Copyleft rules model two distinct trigger paths per license:
+# Copyleft rules separate three situations:
 #
-# 1. Distributing a MODIFIED version with proprietary source — the
-#    unambiguous violation (critical).
-# 2. Distributing the package AT ALL (deployment_model distributed/embedded)
-#    with proprietary source — GPL obligations trigger on conveying the
-#    work, modified or not: you must provide/offer corresponding source for
-#    the GPL components you ship, and if your application links or combines
-#    with the package as one program, the combined work must be GPL. Whether
-#    linking creates a combined work cannot be determined from package
-#    metadata (static vs dynamic vs separate process), so this path is a
-#    warning demanding manual review, not an automatic critical. Before this
-#    condition existed, a proprietary app shipping an UNMODIFIED GPL library
-#    scanned completely clean — the single most common real-world GPL
-#    exposure.
+# 1. A LIBRARY (npm, pip, maven, ...) inside a distributed proprietary
+#    program. It is part of the same program, and the FSF's position is that
+#    the terms cover the whole combination, linked statically or dynamically
+#    (https://www.gnu.org/licenses/gpl-faq.html#GPLStaticVsDynamic). Critical.
+# 2. A STANDALONE program (a deb, a binary in an image) shipped next to
+#    proprietary code: "mere aggregation", allowed, with a source offer owed.
+#    (https://www.gnu.org/licenses/gpl-faq.html#MereAggregation). Warning.
+# 3. Distributing a MODIFIED version without its source. Critical.
 #
-# The `you_distribute_modified_version: false` guard on path 2 keeps the two
-# from double-firing for the same package (the per-package effective context
-# in evaluator.py resolves which one applies).
+# Obligo cannot see whether a library is really loaded in-process or only
+# invoked as a command. When it is the latter, waive the finding.
+#
+# `you_distribute_modified_version: false` keeps 1/2 and 3 from both firing
+# for one package.
 
 - id: GPL-2.0
   name: "GNU General Public License v2.0"
@@ -39,21 +36,31 @@
         deployment_model: [distributed, embedded]
         source_is_proprietary: true
         you_distribute_modified_version: false
+      applies_to: library
+      severity: critical
+      message: >
+        A GPL-2.0 library is part of the proprietary application you
+        distribute. GPL-2.0 covers the combined program as a whole, so
+        everyone who receives it is entitled to its complete source under
+        GPL-2.0, unmodified library or not.
+      remediation: >
+        Replace the library, buy a commercial licence if its author sells
+        one, or release the application under GPL-2.0. If it is only ever
+        run as a separate process, waive this finding and ship its source.
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+        you_distribute_modified_version: false
+      applies_to: standalone
       severity: warning
       message: >
-        GPL-2.0-licensed code ships inside your distributed proprietary
-        application. GPL obligations trigger on distribution even for
-        unmodified packages: you must provide (or offer) this package's
-        corresponding source, and if your application links or combines with
-        it as one program, the combined work must be licensed under GPL-2.0
-        as a whole. Linking cannot be determined from package metadata —
-        manual review needed.
+        A GPL-2.0 program ships alongside your proprietary application.
+        Separate programs on one medium are allowed ("mere aggregation"),
+        but you owe recipients that program's corresponding source and
+        licence text.
       remediation: >
-        Provide the package's corresponding source alongside your
-        distribution and review how your application combines with it
-        (static/dynamic linking, single binary, or separate process). If it
-        forms one combined work, either license your application under
-        GPL-2.0 or replace this dependency.
+        Ship the program's source, or a written offer for it, and its
+        licence text. Confirm your application does not link against it.
   references: ["https://spdx.org/licenses/GPL-2.0-only.html"]
 
 - id: GPL-3.0
@@ -77,21 +84,31 @@
         deployment_model: [distributed, embedded]
         source_is_proprietary: true
         you_distribute_modified_version: false
+      applies_to: library
+      severity: critical
+      message: >
+        A GPL-3.0 library is part of the proprietary application you
+        distribute. GPL-3.0 covers the combined program as a whole, so
+        everyone who receives it is entitled to its complete source under
+        GPL-3.0, unmodified library or not.
+      remediation: >
+        Replace the library, buy a commercial licence if its author sells
+        one, or release the application under GPL-3.0. If it is only ever
+        run as a separate process, waive this finding and ship its source.
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+        you_distribute_modified_version: false
+      applies_to: standalone
       severity: warning
       message: >
-        GPL-3.0-licensed code ships inside your distributed proprietary
-        application. GPL obligations trigger on distribution even for
-        unmodified packages: you must provide (or offer) this package's
-        corresponding source, and if your application links or combines with
-        it as one program, the combined work must be licensed under GPL-3.0
-        as a whole. Linking cannot be determined from package metadata —
-        manual review needed.
+        A GPL-3.0 program ships alongside your proprietary application.
+        Separate programs on one medium are allowed ("mere aggregation"),
+        but you owe recipients that program's corresponding source and
+        licence text.
       remediation: >
-        Provide the package's corresponding source alongside your
-        distribution and review how your application combines with it
-        (static/dynamic linking, single binary, or separate process). If it
-        forms one combined work, either license your application under
-        GPL-3.0 or replace this dependency.
+        Ship the program's source, or a written offer for it, and its
+        licence text. Confirm your application does not link against it.
   references: ["https://spdx.org/licenses/GPL-3.0-only.html"]
 
 - id: AGPL-3.0
@@ -99,17 +116,35 @@
   risk_tier: copyleft
   package_patterns: []
   violations:
+    # Section 13 binds whoever MODIFIES the program. Linking an AGPL library
+    # into your service makes your service a modified version; running an
+    # unmodified AGPL server next to it does not.
     - condition:
         users_interact_over_network: true
         source_is_proprietary: true
+      applies_to: library
       severity: critical
       message: >
-        AGPL-3.0 treats network use as a distribution trigger. Users interact
-        with this software over a network while your source stays proprietary
-        — you must offer the complete corresponding source to those users.
+        AGPL-3.0 §13: a program built with this library is a modified
+        version, and its network users must be offered the complete
+        corresponding source. Your users interact with it over a network
+        while your source stays proprietary.
       remediation: >
         Open-source the service's source code under AGPL-3.0, or replace this
         dependency with a non-network-copyleft alternative.
+    - condition:
+        users_interact_over_network: true
+        source_is_proprietary: true
+        you_distribute_modified_version: true
+      applies_to: standalone
+      severity: critical
+      message: >
+        AGPL-3.0 §13: you run a modified version of this program and users
+        interact with it over a network, so they must be offered the
+        complete source of your version.
+      remediation: >
+        Publish your modifications under AGPL-3.0, or run the unmodified
+        program.
     - condition:
         source_is_proprietary: true
         you_distribute_modified_version: true
@@ -127,20 +162,31 @@
         deployment_model: [distributed, embedded]
         source_is_proprietary: true
         you_distribute_modified_version: false
+      applies_to: library
+      severity: critical
+      message: >
+        An AGPL-3.0 library is part of the proprietary application you
+        distribute. AGPL-3.0 covers the combined program as a whole, so
+        everyone who receives it is entitled to its complete source under
+        AGPL-3.0, unmodified library or not.
+      remediation: >
+        Replace the library, buy a commercial licence if its author sells
+        one, or release the application under AGPL-3.0. If it is only ever
+        run as a separate process, waive this finding and ship its source.
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+        you_distribute_modified_version: false
+      applies_to: standalone
       severity: warning
       message: >
-        AGPL-3.0-licensed code ships inside your distributed proprietary
-        application. AGPL obligations trigger on distribution even for
-        unmodified packages: you must provide (or offer) this package's
-        corresponding source, and if your application links or combines with
-        it as one program, the combined work must be licensed under AGPL-3.0
-        as a whole. Linking cannot be determined from package metadata —
-        manual review needed.
+        An AGPL-3.0 program ships alongside your proprietary application.
+        Separate programs on one medium are allowed ("mere aggregation"),
+        but you owe recipients that program's corresponding source and
+        licence text.
       remediation: >
-        Provide the package's corresponding source alongside your
-        distribution and review how your application combines with it. If it
-        forms one combined work, either license your application under
-        AGPL-3.0 or replace this dependency.
+        Ship the program's source, or a written offer for it, and its
+        licence text. Confirm your application does not link against it.
   references: ["https://spdx.org/licenses/AGPL-3.0-only.html"]
 
 - id: LGPL-2.1
@@ -491,3 +537,57 @@
         replace the asset. If this is code, ask the author for a proper
         software licence.
   references: ["https://spdx.org/licenses/CC-BY-SA-4.0.html"]
+
+- id: GPL-2.0-with-classpath-exception
+  name: "GNU GPL v2.0 with Classpath or linking exception"
+  risk_tier: copyleft
+  package_patterns: []
+  violations:
+    - condition:
+        source_is_proprietary: true
+        you_distribute_modified_version: true
+      severity: warning
+      message: >
+        The exception lets your application stay proprietary, but changes to
+        the library itself remain under the GPL. You distribute a modified
+        version.
+      remediation: >
+        Publish the source of your modified library.
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+        you_distribute_modified_version: false
+      severity: info
+      message: >
+        GPL with a linking exception: your application may stay proprietary.
+        You still owe recipients the library's own source and licence text.
+      remediation: >
+        Ship the library's source or a written offer, and its licence text.
+  references: ["https://spdx.org/licenses/GPL-2.0-with-classpath-exception.html"]
+
+- id: GPL-3.0-with-GCC-exception
+  name: "GNU GPL v3.0 with runtime library or linking exception"
+  risk_tier: copyleft
+  package_patterns: []
+  violations:
+    - condition:
+        source_is_proprietary: true
+        you_distribute_modified_version: true
+      severity: warning
+      message: >
+        The exception lets your application stay proprietary, but changes to
+        the library itself remain under the GPL. You distribute a modified
+        version.
+      remediation: >
+        Publish the source of your modified library.
+    - condition:
+        deployment_model: [distributed, embedded]
+        source_is_proprietary: true
+        you_distribute_modified_version: false
+      severity: info
+      message: >
+        GPL with a linking exception: your application may stay proprietary.
+        You still owe recipients the library's own source and licence text.
+      remediation: >
+        Ship the library's source or a written offer, and its licence text.
+  references: ["https://spdx.org/licenses/GPL-3.0-with-GCC-exception.html"]

@@ -222,7 +222,10 @@
     {% if summary_counts.warning %}
     <div class="verdict-pill verdict-warn"><span class="vdot"></span>{{ summary_counts.warning }} WARNING</div>
     {% endif %}
-    {% if not summary_counts.critical %}
+    {% if warnings %}
+    <div class="verdict-pill verdict-warn"><span class="vdot"></span>SCAN INCOMPLETE</div>
+    {% endif %}
+    {% if not findings and not warnings %}
     <div class="verdict-pill verdict-ok"><span class="vdot"></span>CLEAN</div>
     {% endif %}
   </div>
@@ -240,11 +243,20 @@
   </table>
 </div>
 
+{% if warnings %}
+<div class="section s-warn">
+  <div class="section-eyebrow">Scan warnings</div>
+  <div class="section-title">Parts of this scan were skipped or degraded</div>
+  {% for warning in warnings %}<p>{{ warning }}</p>{% endfor %}
+</div>
+{% endif %}
+
 {% for finding in findings %}
 <div class="section s-{{ 'critical' if finding.severity == 'critical' else ('warn' if finding.severity == 'warning' else 'neutral') }}">
   <div class="section-eyebrow">{{ finding.license_id }} · {{ finding.severity | upper }}</div>
   <div class="section-title">{{ finding.affected_packages | join(', ') }}</div>
   <p>{{ finding.message }}</p>
+  {% for source in finding.evidence %}<p style="color: var(--text-dim); font-size: 12.5px;">{{ source }}</p>{% endfor %}
   {% if finding.remediation %}
   <div class="finding finding-{{ 'critical' if finding.severity == 'critical' else 'warn' }}">
     <div class="finding-label">Remediation</div>
@@ -257,11 +269,21 @@
 </div>
 {% endfor %}
 
+{% if waived %}
+<div class="section s-neutral">
+  <div class="section-eyebrow">Waived</div>
+  <div class="section-title">Findings accepted in the policy file</div>
+  {% for w in waived %}
+  <p>{{ w.severity | upper }} {{ w.rule_id }} for {{ w.packages | join(', ') }}: {{ w.reason }}{% if w.expires %} (expires {{ w.expires }}){% endif %}</p>
+  {% endfor %}
+</div>
+{% endif %}
+
 {% if not findings %}
 <div class="section s-ok">
   <div class="section-eyebrow">Result</div>
   <div class="section-title">No violations found</div>
-  <p>Every scanned package is either safe under the current deployment context or not present in the rules database.</p>
+  <p>No licence obligation was triggered for the {{ package_count }} scanned packages under this deployment context.</p>
 </div>
 {% endif %}
 
@@ -285,7 +307,7 @@
         <tr>
           <td class="mono">{{ pkg.name }}</td>
           <td class="mono">{{ pkg.version or '—' }}</td>
-          <td>{{ pkg.license_id }}</td>
+          <td>{{ pkg | effective_license }}</td>
           <td class="mono">{{ pkg.ecosystem }}</td>
         </tr>
         {% endfor %}

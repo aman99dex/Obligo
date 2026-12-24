@@ -1,0 +1,79 @@
+{
+ "version": 1,
+ "dependencies": {
+  "net8.0": {
+   "BDInfo": {
+    "type": "Direct",
+    "resolved": "0.8.0"
+   },
+   "CommandLineParser": {
+    "type": "Direct",
+    "resolved": "2.9.1"
+   },
+   "Ignore": {
+    "type": "Direct",
+    "resolved": "0.2.1"
+   },
+   "Microsoft.Extensions.DependencyInjection": {
+    "type": "Direct",
+    "resolved": "11.0.1"
+   },
+   "Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore": {
+    "type": "Direct",
+    "resolved": "11.0.1"
+   },
+   "Polly": {
+    "type": "Direct",
+    "resolved": "8.7.0"
+   },
+   "Serilog.Sinks.Console": {
+    "type": "Direct",
+    "resolved": "6.1.1"
+   },
+   "SharpCompress": {
+    "type": "Direct",
+    "resolved": "0.50.4"
+   },
+   "Svg.Skia": {
+    "type": "Direct",
+    "resolved": "3.7.0"
+   },
+   "prometheus-net": {
+    "type": "Direct",
+    "resolved": "8.2.1"
+   },
+   "z440.atl.core": {
+    "type": "Direct",
+    "resolved": "7.18.0"
+   },
+   "EPPlus": {
+    "type": "Direct",
+    "resolved": "7.0.10"
+   },
+   "itext7": {
+    "type": "Direct",
+    "resolved": "8.0.3"
+   },
+   "SixLabors.ImageSharp": {
+    "type": "Direct",
+    "resolved": "3.1.3"
+   },
+   "FluentAssertions": {
+    "type": "Direct",
+    "resolved": "6.12.0"
+   },
+   "MediatR": {
+    "type": "Direct",
+    "resolved": "12.2.0"
+   },
+   "Newtonsoft.Json": {
+    "type": "Direct",
+    "resolved": "13.0.3"
+   },
+   "QuestPDF": {
+    "type": "Direct",
+    "resolved": "2024.3.0"
+   }
+  }
+ }
+}

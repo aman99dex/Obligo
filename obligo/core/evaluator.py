@@ -4,13 +4,14 @@ a Context (how you deploy it) and produces `Finding`s by matching each
 package's license against the rules database (license_db/loader.py), then
 checking each matching rule's violation conditions against the Context.
 
-Compound licenses follow SPDX semantics: "A OR B" means the user may elect
-either license, so a violation is only reported at full severity if EVERY
-branch violates — if a clean branch exists, findings from the other branches
-are downgraded to warnings (not dropped: "; "/" / " separators are ambiguous
-between genuine choice and Debian-style "different licenses cover different
-files" aggregates, so the obligation stays visible). "A AND B" means both
+Compound licenses follow SPDX semantics. "A OR B" lets the user elect either
+one, so the branch whose worst consequence is mildest is elected and the
+others are kept only as INFO, naming what was elected. "A AND B" means both
 apply and every component is evaluated at full severity.
+
+Before any of that, a package whose licence depends on its version (Redis,
+Elasticsearch, Terraform, ...) gets the licence of that release: see
+license_db/history.py.
 
 Findings for identical (rule, severity, message) collapse into one entry
 with an affected-package list, so 500 packages tripping the same rule don't
@@ -19,6 +20,7 @@ produce 500 rows.
 
 import fnmatch
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -27,6 +29,7 @@ from obligo.core.context import Context
 from obligo.core.license_normalize import UNRECOGNIZED_LICENSE, normalize
 from obligo.core.sbom import SBOM, Package
 from obligo.core.severity import SEVERITY_ORDER
+from obligo.license_db.history import release_license
 from obligo.license_db.loader import (
     LicenseRule,
     Tier,
@@ -48,6 +51,17 @@ def _effective_context(context: Context, package: Package) -> Context:
     to have also modified their base OS) while other ecosystems keep the
     global flag — the pre-modified_packages behavior.
     """
+    if package.dev:
+        # Build and test tools never reach a customer, whatever the product does.
+        return context.model_copy(
+            update={
+                "deployment_model": "internal",
+                "customers_see_ui": False,
+                "customers_pay": False,
+                "users_interact_over_network": False,
+                "you_distribute_modified_version": False,
+            }
+        )
     if not context.you_distribute_modified_version:
         return context
     if context.modified_packages:
@@ -75,6 +89,8 @@ class Finding(BaseModel):
     # rules (e.g. the redis binary with licenses:[]) is not what the package
     # itself reported.
     declared_licenses: list[str] = Field(default_factory=list)
+    # Where a version-specific licence was read from, per affected package.
+    evidence: list[str] = Field(default_factory=list)
 
 
 def _tier_eligible(context: Context, tier: Tier) -> bool:
@@ -92,18 +108,45 @@ class _BranchEval:
     unmatched: list[tuple[str, bool]] = field(default_factory=list)
 
     @property
-    def provably_clean(self) -> bool:
-        # A branch is only electable as "clean" when every component matched
-        # a catalogued rule and none of its violations fired. An uncatalogued
-        # or unrecognized component might carry obligations we can't see.
-        return not self.triggered and not self.unmatched
+    def worst(self) -> int:
+        """Rank of the most severe consequence, lower is worse. A component
+        with no rule ranks as critical: it may carry obligations we can't see,
+        so it must never be the reason a real obligation is waved through."""
+        ranks = [SEVERITY_ORDER[violation.severity] for _, violation in self.triggered]
+        ranks += [SEVERITY_ORDER["critical"] for _ in self.unmatched]
+        return min(ranks, default=SEVERITY_ORDER["safe"])
 
 
-def evaluate(sbom: SBOM, context: Context, rules: list[LicenseRule]) -> list[Finding]:
+def _violations(rule: LicenseRule, context: Context, package: Package) -> list[Violation]:
+    standalone = package.standalone
+    if standalone is None:
+        standalone = package.ecosystem in _STANDALONE_ECOSYSTEMS
+    return [
+        violation
+        for violation in rule.violations
+        if violation.severity != "safe"
+        and violation.applies_to in ("any", "standalone" if standalone else "library")
+        and context_matches(context, violation.condition)
+    ]
+
+
+# Installed programs (a deb, a server binary in an image), as opposed to
+# libraries that become part of the user's own program.
+_STANDALONE_ECOSYSTEMS = {"os", "docker"}
+
+
+def evaluate(
+    sbom: SBOM, context: Context, rules: list[LicenseRule], today: date | None = None
+) -> list[Finding]:
     pending: dict[tuple[str, str, str], Finding] = {}
 
     for package in sbom.packages:
         license_id = package.license_id or normalize(package.raw_license)
+        release = release_license(package, today)
+        evidence = None
+        if release:
+            license_id = release.license_id
+            evidence = f"{package.name} {package.version}: {license_id} ({release.source})"
         effective_context = _effective_context(context, package)
 
         if package.ecosystem == "vendored":
@@ -123,20 +166,29 @@ def evaluate(sbom: SBOM, context: Context, rules: list[LicenseRule]) -> list[Fin
             )
             continue
 
-        # Name-pattern rules fire regardless of the declared license string —
-        # they exist precisely because license metadata is often missing
-        # (syft reports licenses:[] for compiled binaries).
+        # Name-pattern rules exist because licence metadata is often missing
+        # (syft reports none for compiled binaries). A version-specific
+        # licence is better evidence, so it replaces them.
         name_rules = [
             rule
             for rule in rules
-            if rule_matches_package_name(rule, package.name, package.ecosystem)
+            if not release and rule_matches_package_name(rule, package.name, package.ecosystem)
         ]
         for rule in name_rules:
-            for violation in rule.violations:
-                if violation.severity == "safe":
-                    continue
-                if context_matches(effective_context, violation.condition):
-                    _fire(pending, rule, violation, context, package, license_id)
+            for violation in _violations(rule, effective_context, package):
+                _fire(pending, rule, violation, context, package, license_id)
+        if release and release.converted:
+            _add_pending(
+                pending,
+                rule_id="bsl-converted",
+                license_id=license_id,
+                severity="info",
+                message=release.converted,
+                remediation=None,
+                package_name=package.name,
+                declared_license=license_id,
+                evidence=evidence,
+            )
 
         _evaluate_license_expression(
             pending,
@@ -146,6 +198,7 @@ def evaluate(sbom: SBOM, context: Context, rules: list[LicenseRule]) -> list[Fin
             context,
             package,
             already_fired_rule_ids={rule.id for rule in name_rules},
+            evidence=evidence,
         )
 
     findings = list(pending.values())
@@ -161,6 +214,7 @@ def _evaluate_license_expression(
     context: Context,
     package: Package,
     already_fired_rule_ids: set[str],
+    evidence: str | None,
 ) -> None:
     branches = []
     for branch_text in license_id.split(" OR "):
@@ -175,42 +229,31 @@ def _evaluate_license_expression(
             if rule is None:
                 branch.unmatched.append((component, component == UNRECOGNIZED_LICENSE))
                 continue
-            for violation in rule.violations:
-                if violation.severity == "safe":
-                    continue
-                if context_matches(effective_context, violation.condition):
-                    branch.triggered.append((rule, violation))
+            for violation in _violations(rule, effective_context, package):
+                branch.triggered.append((rule, violation))
         branches.append(branch)
 
-    clean_branch = next((b for b in branches if b.provably_clean), None)
-
-    if len(branches) > 1 and clean_branch is not None:
-        # SPDX OR: the user may elect the clean branch, so obligations from
-        # the other branches are not violations at full severity. They stay
-        # visible as warnings because "; "/" / " license strings are
-        # ambiguous between a genuine either/or choice and a Debian-style
-        # aggregate where each license covers different files.
-        elected = " AND ".join(clean_branch.components)
+    elected = max(branches, key=lambda b: b.worst)
+    if any(b.worst < elected.worst for b in branches):
+        # The other branches' obligations are avoided by electing this one.
+        # They stay visible because someone has to actually make that choice.
+        chosen = " AND ".join(elected.components)
         for branch in branches:
+            if branch.worst == elected.worst:
+                continue
             for rule, violation in branch.triggered:
-                severity = "warning" if violation.severity == "critical" else violation.severity
-                message = (
-                    f"{violation.message.strip()} Dual-licensed: this obligation applies "
-                    f"only if you do not elect the alternative license ({elected}) — or "
-                    "if this is a per-file license aggregate rather than a choice. "
-                    "Verify which applies."
-                )
                 _fire(
                     pending, rule, violation, context, package, license_id,
-                    severity_override=severity, message_override=message,
-                )
-        # Unmatched components of non-clean branches are electable away too —
-        # no point demanding manual review of a license the user need not accept.
-        return
+                    severity_override="info",
+                    message_override=f"Also offered under {chosen}. Elect that licence and this "
+                    f"obligation does not apply: {violation.message.strip()}",
+                    evidence=evidence,
+                )  # fmt: skip
+        branches = [elected]
 
     for branch in branches:
         for rule, violation in branch.triggered:
-            _fire(pending, rule, violation, context, package, license_id)
+            _fire(pending, rule, violation, context, package, license_id, evidence=evidence)
         for component, is_unrecognized in branch.unmatched:
             if is_unrecognized:
                 _add_pending(
@@ -218,11 +261,13 @@ def _evaluate_license_expression(
                     rule_id="unknown",
                     license_id=component,
                     severity="unknown",
-                    message=f"Could not determine a valid license (raw value: "
-                    f"{package.raw_license!r}). Manual review needed.",
+                    message="The declared licence text was not recognised. Manual review needed."
+                    if package.raw_license
+                    else "No licence could be determined: none is recorded locally and no "
+                    "registry supplied one. Manual review needed.",
                     remediation=None,
                     package_name=package.name,
-                    declared_license=license_id,
+                    declared_license=(package.raw_license or "")[:100] or None,
                 )
             else:
                 _add_pending(
@@ -247,6 +292,7 @@ def _fire(
     license_id: str,
     severity_override: str | None = None,
     message_override: str | None = None,
+    evidence: str | None = None,
 ) -> None:
     eligible = [tier.name for tier in violation.tiers if _tier_eligible(context, tier)]
     _add_pending(
@@ -259,6 +305,7 @@ def _fire(
         package_name=package.name,
         eligible_tiers=eligible,
         declared_license=license_id,
+        evidence=evidence,
     )
 
 
@@ -273,21 +320,23 @@ def _add_pending(
     package_name: str,
     eligible_tiers: list[str] | None = None,
     declared_license: str | None = None,
+    evidence: str | None = None,
 ) -> None:
     key = (rule_id, severity, message)
-    if key in pending:
-        if package_name not in pending[key].affected_packages:
-            pending[key].affected_packages.append(package_name)
-        if declared_license and declared_license not in pending[key].declared_licenses:
-            pending[key].declared_licenses.append(declared_license)
-    else:
-        pending[key] = Finding(
+    finding = pending.get(key)
+    if finding is None:
+        finding = pending[key] = Finding(
             license_id=license_id,
             severity=severity,
             message=message,
             remediation=remediation,
-            affected_packages=[package_name],
             rule_id=rule_id,
             eligible_tiers=eligible_tiers or [],
-            declared_licenses=[declared_license] if declared_license else [],
         )
+    for collected, value in (
+        (finding.affected_packages, package_name),
+        (finding.declared_licenses, declared_license),
+        (finding.evidence, evidence),
+    ):
+        if value and value not in collected:
+            collected.append(value)
