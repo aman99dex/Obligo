@@ -8,7 +8,7 @@
 # local daemon need: -v /var/run/docker.sock:/var/run/docker.sock
 FROM anchore/syft:v1.58.0 AS syft
 
-FROM python:3.12-slim
+FROM python:3.15-slim
 LABEL org.opencontainers.image.source="https://github.com/aman99dex/Obligo" \
       org.opencontainers.image.description="Deployment-context-aware license compliance scanner" \
       org.opencontainers.image.licenses="MIT"
